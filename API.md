@@ -36,7 +36,10 @@ Health check do servidor
   "texto": "string (100-10000 chars)",
   "ultimoTecnico": "string (opcional)",
   "modo": "ultimo_tecnico | completo",
-  "promptCustom": "string (opcional)"
+  "promptCustom": "string (opcional)",
+  "todosTecnicos": ["string"],
+  "iaProvider": "gemini | groq | openai (padrão: gemini)",
+  "geminiModel": "gemini-2.5-flash | gemini-3.5-flash-lite (padrão: gemini-2.5-flash)"
 }
 ```
 
@@ -46,13 +49,18 @@ Health check do servidor
   "resumo": "string",
   "timestamp": "ISO 8601",
   "ultimoTecnico": "string",
-  "modo": "string"
+  "modo": "string",
+  "iaUsada": "gemini | groq | openai",
+  "iaSolicitada": "string",
+  "modeloUsado": "modelo exato que gerou o resumo (ex: gemini-3.5-flash-lite)",
+  "modeloSolicitado": "string | null"
 }
 ```
 
 **Erros:**
 - `400` - Dados inválidos
-- `429` - Quota excedida
+- `429` - Quota excedida. O corpo traz `quota_type`: `daily` (todos os modelos esgotaram a cota diária) ou `per_minute` (com `retry_after` em segundos; também usado pelo intervalo mínimo do Groq)
+- `503` - Servidor da IA indisponível em todos os modelos
 - `500` - Erro interno
 
 ### 4. GET /resumidor/ultimo-resumo
@@ -68,8 +76,9 @@ Retorna prompt modo completo
 Valida prompt personalizado
 
 ## Rate Limiting
-- Máximo: 20 requisições/dia
-- Por cliente: IP + User-Agent
+- A cota diária é por modelo (Gemini 2.5 Flash e 3.5 Flash-Lite têm contadores separados)
+- Fallback automático por cota diária, erro 503 e timeout: modelo escolhido → outro Gemini → Groq → OpenAI
+- Groq: 1 resumo por intervalo (`GROQ_MIN_INTERVAL_SECONDS`, padrão 60)
 
 ## Autenticação
 Nenhuma (localhost apenas)

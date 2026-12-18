@@ -52,7 +52,7 @@
       margin-bottom: 4px;
     }
 
-    #modoResumo, #iaProvider {
+    #modoResumo, #iaProvider, #geminiModel {
       width: 100%;
       padding: 7px 6px;
       border: 1px solid #ccc;
@@ -66,7 +66,7 @@
       border-color: #bbb;
     }
 
-    #iaProvider:focus, #modoResumo:focus {
+    #iaProvider:focus, #modoResumo:focus, #geminiModel:focus {
       outline: none;
       border-color: #cc0000;
     }
@@ -93,6 +93,22 @@
       background: #f5f5f5;
       border-radius: 4px;
       font-weight: 600;
+    }
+
+    #contador .cont-modelos {
+      display: block;
+    }
+
+    #contador .cont-total {
+      display: block;
+      margin-top: 2px;
+      font-size: 10px;
+      font-weight: 400;
+      color: #aaa;
+    }
+
+    #rowGeminiModel {
+      margin-top: 4px;
     }
 
     button {
@@ -302,7 +318,10 @@
     <span class="settings-icon" id="abrirConfig" title="Configurações">⚙️</span>
   </div>
 
-  <div id="contador">&#x1F4CA; Requisi&#x00E7;&#x00F5;es hoje: 0</div>
+  <div id="contador">
+    <span class="cont-modelos">&#x1F4CA; Hoje: 0</span>
+    <span class="cont-total">Total hoje: 0</span>
+  </div>
 
   <div class="selectors-row">
     <div class="selector-col">
@@ -318,6 +337,17 @@
         <option value="gemini">&#x2728; Gemini</option>
         <option value="groq">&#x26A1; Groq</option>
         <option value="openai">&#x1F9E0; GPT</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Sub-seleção do modelo Gemini (visível só quando IA = Gemini) -->
+  <div class="selectors-row" id="rowGeminiModel">
+    <div class="selector-col">
+      <label class="label" for="geminiModel">Modelo Gemini:</label>
+      <select id="geminiModel" title="Modelo do Gemini. Se a cota di&#x00E1;ria acabar, o outro modelo &#x00E9; usado automaticamente">
+        <option value="gemini-2.5-flash">2.5 Flash (padr&#x00E3;o)</option>
+        <option value="gemini-3.5-flash-lite">3.5 Flash-Lite</option>
       </select>
     </div>
   </div>

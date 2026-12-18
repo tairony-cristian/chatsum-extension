@@ -269,7 +269,7 @@ IDLE
   },
   
   // Contador
-  contadorRequisicoes: 12,
+  contadorModelos: { "gemini-2.5-flash": 8, "gemini-3.5-flash-lite": 4 },
   dataContador: "2025-01-15"
 }
 ````

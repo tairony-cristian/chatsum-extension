@@ -50,8 +50,8 @@ export const STORAGE_KEYS = {
   // Lock
   PROCESSING_LOCK: 'processing_lock',
   
-  // Contador
-  CONTADOR_REQUISICOES: 'contadorRequisicoes',
+  // Contador (por modelo: { 'gemini-2.5-flash': n, ... })
+  CONTADOR_MODELOS: 'contadorModelos',
   DATA_CONTADOR: 'dataContador',
   
   // Cache

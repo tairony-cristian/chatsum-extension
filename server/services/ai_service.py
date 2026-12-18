@@ -59,7 +59,19 @@ def _parse_retry_after(response_body: str) -> Optional[int]:
 
 def _is_daily_quota(response_body: str) -> bool:
     """Retorna True se o 429 for de cota DIÁRIA."""
-    return "PerDay" in response_body or "per_day" in response_body.lower()
+    corpo = response_body.lower()
+    return "perday" in corpo or "per_day" in corpo or "per day" in corpo
+
+
+def _thinking_config(modelo: str) -> dict:
+    """
+    Config de 'thinking' desligado/mínimo conforme a família do modelo.
+    - Gemini 2.5: thinkingBudget = 0
+    - Gemini 3.x: não aceita thinkingBudget (HTTP 400); usa thinkingLevel = minimal
+    """
+    if modelo.startswith("gemini-2.5"):
+        return {"thinkingBudget": 0}
+    return {"thinkingLevel": "minimal"}
 
 
 # ─────────────────────────────────────────────
@@ -74,8 +86,10 @@ class AIService:
 
     def __init__(self):
         self._validar_chaves()
-        self.ultimo_modelo_usado = None
+        self.ultimo_modelo_usado = None        # provedor: gemini / groq / openai
+        self.ultimo_modelo_especifico = None   # modelo exato: ex. gemini-3.5-flash-lite
         self.aviso_chave_gemini = None
+        self._groq_ultima_chamada = None       # time.monotonic() da última chamada ao Groq
         logger.info("[OK] AIService inicializado com suporte a Gemini, Groq e OpenAI")
 
     def get_aviso_chave_gemini(self) -> Optional[str]:
@@ -107,14 +121,18 @@ class AIService:
         texto: str,
         prompt_template: str,
         ultimo_tecnico: str = "",
-        ia_provider: str = "gemini"
+        ia_provider: str = "gemini",
+        gemini_model: Optional[str] = None
     ) -> Optional[str]:
         """
         Gera resumo usando o provedor solicitado.
         Se o provedor não tiver chave ou falhar, faz fallback para o próximo disponível.
 
+        Cota diária esgotada é tratada com fallback automático:
+        modelo Gemini preferido -> outro modelo Gemini -> Groq -> OpenAI.
+
         Raises:
-            DailyQuotaExceededError: Limite diário atingido
+            DailyQuotaExceededError: Limite diário atingido em TODOS os modelos/provedores
             RateLimitError: Limite por minuto — inclui retry_after
             ServiceUnavailableError: Servidor indisponível após todas as tentativas
             TimeoutError: Timeout na requisição
@@ -125,26 +143,41 @@ class AIService:
         )
         prompt_final = f"{prompt_personalizado}\n\n=== HISTÓRICO DO CHAT ===\n{texto}"
 
+        self.ultimo_modelo_usado = None
+        self.ultimo_modelo_especifico = None
+
         ordem = self._montar_ordem_providers(ia_provider)
 
         ultimo_erro = None
+        cota_diaria_esgotada = False
         for provider in ordem:
             logger.info(f"[INFO] Tentando provedor: {provider}")
             try:
-                resultado = self._chamar_provider(provider, prompt_final)
+                if provider == "gemini":
+                    resultado = self._chamar_gemini(prompt_final, gemini_model)
+                else:
+                    resultado = self._chamar_provider(provider, prompt_final)
                 if resultado:
                     self.ultimo_modelo_usado = provider
                     return resultado
             except ProviderNotConfiguredError:
                 logger.warning(f"[AVISO] {provider} sem API key, pulando...")
                 continue
-            except (DailyQuotaExceededError, RateLimitError, ServiceUnavailableError, TimeoutError):
+            except DailyQuotaExceededError:
+                # Cota diária: fallback automático para o próximo provedor
+                logger.warning(f"[AVISO] {provider}: cota diária esgotada, tentando próximo...")
+                cota_diaria_esgotada = True
+                continue
+            except (RateLimitError, ServiceUnavailableError, TimeoutError):
                 # Propaga erros específicos sem tentar fallback automático
                 raise
             except Exception as e:
                 logger.warning(f"[AVISO] {provider} falhou: {e}, tentando próximo...")
                 ultimo_erro = e
                 continue
+
+        if cota_diaria_esgotada:
+            raise DailyQuotaExceededError("Limite diário atingido em todos os modelos disponíveis.")
 
         if ultimo_erro:
             raise ultimo_erro
@@ -166,12 +199,20 @@ class AIService:
 
     # ── GEMINI ──────────────────────────────────
 
-    def _chamar_gemini(self, prompt: str) -> Optional[str]:
+    def _montar_ordem_modelos_gemini(self, preferido: Optional[str]) -> list:
+        """Modelo preferido primeiro; os demais seguem na ordem configurada."""
+        todos = list(getattr(settings, 'GEMINI_MODELS', None) or ['gemini-2.5-flash', 'gemini-3.5-flash-lite'])
+        if preferido and preferido in todos:
+            return [preferido] + [m for m in todos if m != preferido]
+        return todos
+
+    def _chamar_gemini(self, prompt: str, modelo_preferido: Optional[str] = None) -> Optional[str]:
         if not settings.GEMINI_API_KEY:
             raise ProviderNotConfiguredError("GEMINI_API_KEY não configurada")
 
         base_url = "https://generativelanguage.googleapis.com/v1beta"
-        modelos = getattr(settings, 'GEMINI_MODELS', ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-pro-latest'])
+        modelos = self._montar_ordem_modelos_gemini(modelo_preferido)
+        cota_diaria_esgotada = False
 
         # ⭐ Suporte aos dois formatos de chave do Gemini:
         # - Auth key (AQ...)       -> autenticação via header x-goog-api-key
@@ -188,21 +229,22 @@ class AIService:
             request_headers = {"Content-Type": "application/json"}
             request_params = {"key": settings.GEMINI_API_KEY}
 
-        payload = {
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.7,
-                "topK": 40,
-                "topP": 0.95,
-                "maxOutputTokens": 8192,
-                "thinkingConfig": {      # ← dentro do generationConfig
-                    "thinkingBudget": 0
+        for modelo in modelos:
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.7,
+                    "topK": 40,
+                    "topP": 0.95,
+                    "maxOutputTokens": 8192,
+                    "thinkingConfig": _thinking_config(modelo)  # 2.5: budget=0 | 3.x: level=minimal
                 }
             }
-        }
-
-        for modelo in modelos:
-            for tentativa in range(1, self.MAX_RETRIES_SERVER_ERROR + 1):
+            # Se ainda há outro modelo Gemini disponível, falha mais rápido (1 retry)
+            # e passa para o próximo em vez de esgotar todas as tentativas.
+            ultimo_modelo_da_lista = (modelo == modelos[-1])
+            max_tentativas = self.MAX_RETRIES_SERVER_ERROR if ultimo_modelo_da_lista else 2
+            for tentativa in range(1, max_tentativas + 1):
                 try:
                     if tentativa > 1:
                         logger.warning(f"[Gemini] Tentativa {tentativa} com {modelo}")
@@ -229,13 +271,19 @@ class AIService:
                         body = response.text
                         retry_after = _parse_retry_after(body)
                         if _is_daily_quota(body):
-                            raise DailyQuotaExceededError("Limite diário de requisições atingido.")
+                            # Fallback automático: cota é por modelo, tenta o próximo
+                            logger.warning(f"[Gemini] Cota diária esgotada em {modelo}, tentando próximo modelo")
+                            cota_diaria_esgotada = True
+                            break
                         raise RateLimitError("Muitas requisições por minuto.", retry_after=retry_after)
 
                     if response.status_code in (502, 503):
-                        if tentativa < self.MAX_RETRIES_SERVER_ERROR:
+                        if tentativa < max_tentativas:
                             time.sleep(self.RETRY_DELAY_SECONDS)
                             continue
+                        if not ultimo_modelo_da_lista:
+                            logger.warning(f"[Gemini] {modelo} indisponível ({response.status_code}), tentando próximo modelo")
+                            break  # próximo modelo
                         raise ServiceUnavailableError("Servidor Gemini indisponível.")
 
                     if response.status_code == 404:
@@ -255,17 +303,24 @@ class AIService:
                         texto = " ".join(response_parts).strip()
                         if texto:
                             logger.info(f"[Gemini] OK com {modelo}")
+                            self.ultimo_modelo_especifico = modelo
                             return texto
 
                 except (DailyQuotaExceededError, RateLimitError, ServiceUnavailableError, ProviderNotConfiguredError):
                     raise
                 except httpx.TimeoutException:
-                    if tentativa == self.MAX_RETRIES_SERVER_ERROR:
+                    if tentativa == max_tentativas:
+                        if not ultimo_modelo_da_lista:
+                            logger.warning(f"[Gemini] Timeout em {modelo}, tentando próximo modelo")
+                            break  # próximo modelo
                         raise TimeoutError("Timeout ao chamar API do Gemini.")
                     time.sleep(self.RETRY_DELAY_SECONDS)
                 except Exception as e:
                     logger.error(f"[Gemini] Erro: {e}")
                     raise
+
+        if cota_diaria_esgotada:
+            raise DailyQuotaExceededError("Limite diário de requisições do Gemini atingido em todos os modelos.")
 
         return None
 
@@ -274,6 +329,20 @@ class AIService:
     def _chamar_groq(self, prompt: str) -> Optional[str]:
         if not settings.GROQ_API_KEY:
             raise ProviderNotConfiguredError("GROQ_API_KEY não configurada")
+
+        # Temporizador: no máximo 1 resumo por intervalo (padrão 60s) no Groq.
+        # Devolve RateLimitError com o tempo restante; o popup mostra a contagem regressiva.
+        intervalo = getattr(settings, 'GROQ_MIN_INTERVAL_SECONDS', 60)
+        if intervalo > 0 and self._groq_ultima_chamada is not None:
+            decorrido = time.monotonic() - self._groq_ultima_chamada
+            if decorrido < intervalo:
+                restante = int(intervalo - decorrido) + 1
+                logger.warning(f"[Groq] Intervalo mínimo: aguardar {restante}s")
+                raise RateLimitError(
+                    f"Groq permite 1 resumo a cada {intervalo}s. Aguarde {restante}s.",
+                    retry_after=restante
+                )
+        self._groq_ultima_chamada = time.monotonic()
 
         url = "https://api.groq.com/openai/v1/chat/completions"
         # ⭐ ATUALIZAÇÃO (jul/2026): llama-3.3-70b-versatile foi descontinuado pela Groq
@@ -318,6 +387,7 @@ class AIService:
                     texto = self._extrair_openai_format(response.json())
                     if texto:
                         logger.info(f"[Groq] OK com {modelo}")
+                        self.ultimo_modelo_especifico = modelo
                         return texto
 
                 except (RateLimitError, ServiceUnavailableError):
@@ -377,6 +447,7 @@ class AIService:
                     texto = self._extrair_openai_format(response.json())
                     if texto:
                         logger.info(f"[OpenAI] OK com {modelo}")
+                        self.ultimo_modelo_especifico = modelo
                         return texto
 
                 except (RateLimitError, ServiceUnavailableError):
@@ -399,6 +470,10 @@ class AIService:
 
     def get_model_name(self) -> str:
         return self.ultimo_modelo_usado or "nenhum"
+
+    def get_specific_model_name(self) -> Optional[str]:
+        """Modelo exato que gerou o último resumo (ex: gemini-3.5-flash-lite)."""
+        return self.ultimo_modelo_especifico
 
 
 # ─────────────────────────────────────────────

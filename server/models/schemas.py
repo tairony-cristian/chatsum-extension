@@ -45,6 +45,11 @@ class ResumoRequest(BaseModel):
         description="Provedor de IA: gemini, groq ou openai"
     )
     
+    geminiModel: Literal["gemini-2.5-flash", "gemini-3.5-flash-lite"] = Field(
+        default="gemini-2.5-flash",
+        description="Modelo Gemini preferido (usado quando iaProvider = gemini)"
+    )
+    
     @validator('texto')
     def validar_texto(cls, v):
         """Valida que texto não está vazio após strip"""
@@ -67,6 +72,14 @@ class ResumoResponse(BaseModel):
     modo: str = Field(..., description="Modo usado para gerar")
     iaUsada: str = Field(default="gemini", description="Provedor de IA que gerou o resumo")
     iaSolicitada: str = Field(default="gemini", description="Provedor de IA solicitado pelo cliente")
+    modeloUsado: Optional[str] = Field(
+        default=None,
+        description="Modelo exato que gerou o resumo (ex: gemini-3.5-flash-lite). Usado para o contador por modelo"
+    )
+    modeloSolicitado: Optional[str] = Field(
+        default=None,
+        description="Modelo exato solicitado pelo cliente"
+    )
     avisoChaveGemini: Optional[str] = Field(
         default=None,
         description="Aviso de migração exibido quando a GEMINI_API_KEY está no formato antigo (Standard/AIza)"

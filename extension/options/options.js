@@ -121,7 +121,8 @@ async function carregarConfiguracoes() {
     'promptAtivo',
     'promptPersonalizado',
     'debugMode',
-    'iaProvider'
+    'iaProvider',
+    'geminiModel'
   ]);
   
   // ABA GERAL
@@ -138,9 +139,16 @@ async function carregarConfiguracoes() {
   if (providerRadio) providerRadio.checked = true;
   atualizarInfoProvider(config.iaProvider || 'gemini');
 
+  const modeloRadio = document.querySelector(`input[name="geminiModel"][value="${config.geminiModel || 'gemini-2.5-flash'}"]`);
+  if (modeloRadio) modeloRadio.checked = true;
+  atualizarVisibilidadeModeloGemini(config.iaProvider || 'gemini');
+
   // Listener para atualizar info ao trocar provider
   document.querySelectorAll('input[name="iaProvider"]').forEach(radio => {
-    radio.addEventListener('change', (e) => atualizarInfoProvider(e.target.value));
+    radio.addEventListener('change', (e) => {
+      atualizarInfoProvider(e.target.value);
+      atualizarVisibilidadeModeloGemini(e.target.value);
+    });
   });
   
   // ABA SERVIDOR - Carrega checkbox modo desenvolvedor
@@ -334,6 +342,7 @@ async function salvarConfiguracoesGerais() {
   try {
     const modoSelecionado = document.querySelector('input[name="modoDefault"]:checked').value;
     const iaProviderSelecionado = document.querySelector('input[name="iaProvider"]:checked')?.value || 'gemini';
+    const geminiModelSelecionado = document.querySelector('input[name="geminiModel"]:checked')?.value || 'gemini-2.5-flash';
     
     await chrome.storage.local.set({
       modoResumo: modoSelecionado,
@@ -341,7 +350,8 @@ async function salvarConfiguracoesGerais() {
       copiarImagens: copiarImagensCheck.checked,
       autoColar: autoColarCheck.checked,
       notificacoes: notificacoesCheck.checked,
-      iaProvider: iaProviderSelecionado
+      iaProvider: iaProviderSelecionado,
+      geminiModel: geminiModelSelecionado
     });
     
     mostrarToast('✅ Configurações gerais salvas com sucesso!', 'success');
@@ -646,7 +656,7 @@ async function resetarContador() {
   if (!confirmar) return;
   
   await chrome.storage.local.set({
-    contadorRequisicoes: 0,
+    contadorModelos: {},
     dataContador: obterDataHoje()
   });
   
@@ -763,6 +773,11 @@ async function getPromptPadraoFallback() {
 /**
  * Atualiza info do provider selecionado (ABA GERAL)
  */
+function atualizarVisibilidadeModeloGemini(provider) {
+  const grupo = document.getElementById('geminiModelGroup');
+  if (grupo) grupo.style.display = provider === 'gemini' ? 'block' : 'none';
+}
+
 function atualizarInfoProvider(provider) {
   const el = document.getElementById('iaProviderInfo');
   if (!el) return;

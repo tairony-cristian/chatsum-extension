@@ -25,11 +25,17 @@ class Settings:
     SERVER_HOST: str = os.getenv('SERVER_HOST', '0.0.0.0')
     SERVER_PORT: int = int(os.getenv('PORT', os.getenv('SERVER_PORT', '8000')))
     
-    # Modelos disponíveis (ordem de prioridade)
-    GEMINI_MODELS: List[str] = os.getenv(
-        'GEMINI_MODELS',
-        'gemini-2.5-flash,gemini-2.5-pro,gemini-pro-latest'
-    ).split(',')
+    # Modelos Gemini (ordem de prioridade / fallback automático por cota diária)
+    GEMINI_MODELS: List[str] = [
+        m.strip() for m in os.getenv(
+            'GEMINI_MODELS',
+            'gemini-2.5-flash,gemini-3.5-flash-lite'
+        ).split(',') if m.strip()
+    ]
+    
+    # Groq: intervalo mínimo (segundos) entre resumos. Plano gratuito do gpt-oss-120b
+    # tem 8000 tokens/min; um resumo por minuto evita o erro 429. 0 desativa.
+    GROQ_MIN_INTERVAL_SECONDS: int = int(os.getenv('GROQ_MIN_INTERVAL_SECONDS', '60'))
     
     # Rate Limiting
     MAX_REQUESTS_PER_DAY: int = int(os.getenv('MAX_REQUESTS_PER_DAY', '50'))

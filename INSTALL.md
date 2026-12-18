@@ -52,11 +52,11 @@ Configure ao menos **UMA** das chaves abaixo no painel do Railway:
 
 | Variável | Provedor | Plano Gratuito | Onde obter |
 |---|---|---|---|
-| `GEMINI_API_KEY` | Google Gemini | ✅ 20 req/dia | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| `GEMINI_API_KEY` | Google Gemini | ✅ cota diária por modelo | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | `GROQ_API_KEY` | Groq | ✅ Generoso | [console.groq.com/keys](https://console.groq.com/keys) |
 | `OPENAI_API_KEY` | OpenAI (GPT) | ⚠️ Pago | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
 
-> ⚠️ **Atenção Gemini:** O plano gratuito permite até **20 requisições por dia**. Se o limite for atingido, configure o Groq como alternativa — o fallback automático cuidará do restante.
+> ⚠️ **Atenção Gemini:** a cota diária é **por modelo** (valores relatados para o plano gratuito; confirme no AI Studio em *Rate limits*): ~20/dia no 2.5 Flash e ~500/dia no 3.5 Flash-Lite. Quando o modelo escolhido esgota, o outro Gemini é usado automaticamente; se ambos esgotarem, o fallback segue para o Groq.
 
 🔒 Suas chaves ficam privadas e só são usadas no seu projeto Railway.
 

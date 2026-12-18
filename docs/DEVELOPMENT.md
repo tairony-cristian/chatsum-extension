@@ -31,7 +31,7 @@ python main.py
 ### Stack Tecnológico
 - **Frontend:** JavaScript (Vanilla), Chrome Extension API, CSS3
 - **Backend:** FastAPI, Python 3.10+
-- **IA:** Google Gemini 2.5 Flash
+- **IA:** Google Gemini (2.5 Flash e 3.5 Flash-Lite), Groq e OpenAI
 - **Storage:** Chrome Storage API, Memória
 
 ## Desenvolvimento

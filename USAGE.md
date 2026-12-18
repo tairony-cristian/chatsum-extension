@@ -91,24 +91,25 @@ O seletor de IA fica no topo do popup ao lado do modo de resumo.
 
 | Opção | Provedor | Característica |
 |---|---|---|
-| ✨ Gemini | Google | Padrão, boa qualidade |
+| ✨ Gemini | Google | Padrão, boa qualidade. Permite escolher o modelo: **2.5 Flash** (padrão) ou **3.5 Flash-Lite** |
 | ⚡ Groq | Groq | Muito rápido |
 | 🧠 GPT | OpenAI | Alta qualidade, pago |
 
 ### Fallback automático
 
-Se o provedor selecionado estiver indisponível (ex: limite de quota atingido ou servidor fora), o sistema tenta automaticamente o próximo disponível e informa:
+Se o modelo selecionado estiver indisponível (cota diária esgotada, erro 503 ou timeout), o sistema tenta automaticamente o próximo, nesta ordem: **Gemini 2.5 → Gemini 3.5 Flash-Lite → Groq → OpenAI** (começando pelo modelo que você escolheu). O aviso mostra o modelo usado:
 
 ```
-⚠️ Resumo gerado via Groq (fallback — Gemini indisponível)
+⚠️ Resumo gerado via Gemini 3.5 Lite (fallback — Gemini 2.5 indisponível)
 ```
 
 ### Limites de quota (plano gratuito)
 
-| Provedor | Limite diário |
+| Provedor / modelo | Limite |
 |---|---|
-| Gemini | ~20 requisições |
-| Groq | Generoso (varia) |
+| Gemini 2.5 Flash | ~20 requisições/dia |
+| Gemini 3.5 Flash-Lite | ~500 requisições/dia |
+| Groq | 1 resumo por minuto (o popup mostra uma contagem regressiva) |
 | OpenAI | Conforme créditos |
 
 ---
@@ -250,7 +251,7 @@ Quando tiver vários tickets abertos no Movidesk, certifique-se de **clicar na a
 ### Economizar quota da IA
 
 - Verifique o contador **"📊 Requisições hoje: X"** no topo do popup
-- O Gemini gratuito tem ~20 req/dia — mais que suficiente
+- A cota do Gemini é por modelo: se o 2.5 acabar, o 3.5 Flash-Lite assume sozinho
 - Se o Gemini estiver com 503 (sobrecarga), troque para Groq no seletor
 
 ### Copiar com formatação
@@ -269,11 +270,14 @@ O histórico funciona como backup automático. Mesmo que você feche o ticket no
 
 ## 📊 Monitorando o Uso
 
-O contador no topo do popup mostra as requisições do dia atual:
+O contador no topo do popup mostra os resumos do dia **por modelo** e, abaixo, um total discreto:
 
 ```
-📊 Requisições hoje: 12
+📊 Hoje — Gemini 2.5: 8 · Gemini 3.5 Lite: 4
+Total hoje: 12
 ```
+
+O resumo conta no modelo que realmente o gerou (se houve fallback, conta no modelo de destino). Groq e GPT só aparecem quando usados.
 
 Reseta automaticamente à meia-noite. Para resetar manualmente: ⚙️ → Avançado → **Resetar Contador**.
 

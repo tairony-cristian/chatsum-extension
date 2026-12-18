@@ -124,6 +124,30 @@
             </label>
           </div>
           <div id="iaProviderInfo" class="provider-info"></div>
+
+          <!-- Sub-seleção do modelo Gemini (visível só quando Gemini está selecionado) -->
+          <div id="geminiModelGroup" style="margin-top:14px;">
+            <label class="setting-label">
+              <span class="label-text">&#x2728; Modelo do Gemini</span>
+              <span class="label-description">Se a cota di&aacute;ria do modelo escolhido acabar, o outro &eacute; usado automaticamente</span>
+            </label>
+            <div class="radio-group">
+              <label>
+                <input type="radio" name="geminiModel" value="gemini-2.5-flash" checked>
+                <span>
+                  <strong>2.5 Flash</strong>
+                  <small>Padr&atilde;o &mdash; gemini-2.5-flash</small>
+                </span>
+              </label>
+              <label>
+                <input type="radio" name="geminiModel" value="gemini-3.5-flash-lite">
+                <span>
+                  <strong>3.5 Flash-Lite</strong>
+                  <small>Maior cota di&aacute;ria no plano gratuito &mdash; gemini-3.5-flash-lite</small>
+                </span>
+              </label>
+            </div>
+          </div>
         </div>
 
         <button id="btnSalvarGeral" class="btn-primary">&#x1F4BE; Salvar Configura&ccedil;&otilde;es</button>

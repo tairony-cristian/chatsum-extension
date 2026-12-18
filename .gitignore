@@ -45,3 +45,6 @@ build/
 tmp/
 temp/
 *.tmp
+
+# Chats reais e resultados de testes de comparação (dados de clientes)
+test/resultados/

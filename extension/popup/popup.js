@@ -92,6 +92,8 @@ const btnApagar = document.getElementById('apagarResumo');
 const btnConfig = document.getElementById('abrirConfig');
 const selectModo = document.getElementById('modoResumo');
 const selectIa = document.getElementById('iaProvider');
+const selectGeminiModel = document.getElementById('geminiModel');
+const rowGeminiModel = document.getElementById('rowGeminiModel');
 const statusDiv = document.getElementById('status');
 const resultadoPre = document.getElementById('resultado');
 const contadorDiv = document.getElementById('contador');
@@ -141,43 +143,59 @@ function obterDataHoje() {
     return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
 }
 
-async function atualizarContador() {
-    const dataHoje = obterDataHoje();
-    const data = await chrome.storage.local.get(['contadorRequisicoes', 'dataContador']);
+// Nomes curtos por modelo (chave = identificador usado no contador e no histórico)
+const NOMES_MODELOS = {
+    'gemini-2.5-flash': 'Gemini 2.5',
+    'gemini-3.5-flash-lite': 'Gemini 3.5 Lite',
+    gemini: 'Gemini',
+    groq: 'Groq',
+    openai: 'GPT'
+};
+const MODELO_GEMINI_PADRAO = 'gemini-2.5-flash';
 
-    let contador = data.contadorRequisicoes || 0;
-    const dataArmazenada = data.dataContador;
-
-    if (dataArmazenada !== dataHoje) {
-        contador = 0;
-        await chrome.storage.local.set({
-            contadorRequisicoes: 0,
-            dataContador: dataHoje
-        });
-    }
-
-    contadorDiv.textContent = `📊 Requisições hoje: ${contador}`;
+/**
+ * Chave do contador para um resumo: o modelo exato (Gemini) ou o provedor (Groq/GPT).
+ * A cota diária é por modelo, então o contador usa o modelo que REALMENTE gerou o resumo.
+ */
+function chaveContador(iaUsada, modeloUsado) {
+    if (iaUsada === 'gemini') return modeloUsado || MODELO_GEMINI_PADRAO;
+    return iaUsada || 'gemini';
 }
 
-async function incrementarContador() {
+function renderizarContador(contadores) {
+    const total = Object.values(contadores).reduce((a, b) => a + b, 0);
+
+    // Gemini sempre aparece; Groq/GPT só quando usados no dia
+    const chaves = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+    ['groq', 'openai'].forEach(k => { if (contadores[k]) chaves.push(k); });
+
+    const partes = chaves.map(k => `${NOMES_MODELOS[k]}: ${contadores[k] || 0}`);
+    contadorDiv.querySelector('.cont-modelos').textContent = `📊 Hoje — ${partes.join(' · ')}`;
+    contadorDiv.querySelector('.cont-total').textContent = `Total hoje: ${total}`;
+}
+
+async function lerContadoresDoDia() {
     const dataHoje = obterDataHoje();
-    const data = await chrome.storage.local.get(['contadorRequisicoes', 'dataContador']);
-
-    let contador = data.contadorRequisicoes || 0;
-    const dataArmazenada = data.dataContador;
-
-    if (dataArmazenada !== dataHoje) {
-        contador = 0;
+    // contadorRequisicoes = chave do contador antigo (sem separação por modelo); removida
+    chrome.storage.local.remove('contadorRequisicoes');
+    const data = await chrome.storage.local.get(['contadorModelos', 'dataContador']);
+    if (data.dataContador !== dataHoje) {
+        await chrome.storage.local.set({ contadorModelos: {}, dataContador: dataHoje });
+        return {};
     }
+    return data.contadorModelos || {};
+}
 
-    contador++;
+async function atualizarContador() {
+    renderizarContador(await lerContadoresDoDia());
+}
 
-    await chrome.storage.local.set({
-        contadorRequisicoes: contador,
-        dataContador: dataHoje
-    });
-
-    contadorDiv.textContent = `📊 Requisições hoje: ${contador}`;
+async function incrementarContador(iaUsada, modeloUsado) {
+    const contadores = await lerContadoresDoDia();
+    const chave = chaveContador(iaUsada, modeloUsado);
+    contadores[chave] = (contadores[chave] || 0) + 1;
+    await chrome.storage.local.set({ contadorModelos: contadores, dataContador: obterDataHoje() });
+    renderizarContador(contadores);
 }
 
 function formatarResumo(resumo) {
@@ -193,10 +211,18 @@ function formatarResumo(resumo) {
     return html;
 }
 
+/** Mostra a sub-seleção de modelo apenas quando a IA escolhida é o Gemini. */
+function atualizarVisibilidadeModeloGemini() {
+    if (!rowGeminiModel || !selectIa) return;
+    rowGeminiModel.style.display = selectIa.value === 'gemini' ? 'flex' : 'none';
+}
+
 async function carregarModoResumo() {
-    const data = await chrome.storage.local.get(['modoResumo', 'iaProvider']);
+    const data = await chrome.storage.local.get(['modoResumo', 'iaProvider', 'geminiModel']);
     selectModo.value = data.modoResumo || 'ultimo_tecnico';
     if (selectIa) selectIa.value = data.iaProvider || 'gemini';
+    if (selectGeminiModel) selectGeminiModel.value = data.geminiModel || MODELO_GEMINI_PADRAO;
+    atualizarVisibilidadeModeloGemini();
 }
 
 async function obterServerUrl() {
@@ -415,10 +441,10 @@ async function enviarParaServidor(serverUrl, payload) {
                     resultadoPre.innerHTML = `
                         <div style="padding:12px;background:#fff5f5;border:1px solid #fc8181;border-radius:6px;color:#c53030;font-size:13px;line-height:1.6;">
                             <strong>🚫 Limite diário atingido</strong><br><br>
-                            O plano gratuito da Google AI permite <strong>20 requisições por dia</strong>.<br>
-                            O limite será renovado à meia-noite.<br><br>
+                            Os modelos disponíveis já atingiram o limite diário do plano gratuito.<br>
+                            O limite será renovado automaticamente.<br><br>
                             <strong>Opções:</strong><br>
-                            • Aguarde até amanhã<br>
+                            • Aguarde a renovação do limite<br>
                             • Troque para <strong>Groq</strong> ou <strong>GPT</strong> no seletor de IA
                         </div>`;
                     setStatus('🚫 Limite diário atingido. Tente Groq ou GPT!', 'erro');
@@ -607,7 +633,13 @@ function renderizarHistorico() {
     // Metadados
     histRazaoSocial.textContent = item.razaoSocial || '—';
     histTicket.textContent = item.numero ? `#${item.numero}` : '—';
-    histIA.textContent = { gemini: '✨ Gemini', groq: '⚡ Groq', openai: '🧠 GPT' }[item.iaUsada] || item.iaUsada;
+    histIA.textContent = {
+        'gemini-2.5-flash': '✨ Gemini 2.5',
+        'gemini-3.5-flash-lite': '✨ Gemini 3.5 Lite',
+        gemini: '✨ Gemini',
+        groq: '⚡ Groq',
+        openai: '🧠 GPT'
+    }[item.iaUsada] || item.iaUsada;
     histHora.textContent = `${item.data} ${item.hora}`;
 
     // Resumo — re-aplica formatação a partir do texto original
@@ -648,7 +680,16 @@ if (selectIa) {
         const ia = selectIa.value;
         await chrome.storage.local.set({ iaProvider: ia });
         console.log('[ChatSum] IA alterada para:', ia);
+        atualizarVisibilidadeModeloGemini();
         verificarProviderSelecionado(ia);
+    });
+}
+
+if (selectGeminiModel) {
+    selectGeminiModel.addEventListener('change', async () => {
+        await chrome.storage.local.set({ geminiModel: selectGeminiModel.value });
+        console.log('[ChatSum] Modelo Gemini alterado para:', selectGeminiModel.value);
+        setStatus(`Modelo: ${NOMES_MODELOS[selectGeminiModel.value] || selectGeminiModel.value}`, 'info');
     });
 }
 
@@ -824,7 +865,8 @@ btnCapturar.addEventListener('click', async () => {
                         ultimoTecnico: response.ultimoTecnico || '',
                         todosTecnicos: response.todosTecnicos || [],
                         modo: modo,
-                        iaProvider: iaProvider
+                        iaProvider: iaProvider,
+                        geminiModel: selectGeminiModel ? selectGeminiModel.value : MODELO_GEMINI_PADRAO
                     };
 
                     // Adiciona prompt custom se selecionado
@@ -856,11 +898,23 @@ btnCapturar.addEventListener('click', async () => {
                         const iaUsada = result.iaUsada || iaProvider;
                         const iaSolicitada = result.iaSolicitada || iaProvider;
                         const nomeIA = { gemini: 'Gemini', groq: 'Groq', openai: 'GPT (OpenAI)' };
+                        const chaveUsada = chaveContador(iaUsada, result.modeloUsado);
+                        const chaveSolicitada = chaveContador(iaSolicitada, result.modeloSolicitado);
+                        const nomeUsado = iaUsada === 'gemini'
+                            ? (NOMES_MODELOS[chaveUsada] || nomeIA.gemini)
+                            : (nomeIA[iaUsada] || iaUsada);
+                        const nomeSolicitado = iaSolicitada === 'gemini'
+                            ? (NOMES_MODELOS[chaveSolicitada] || nomeIA.gemini)
+                            : (nomeIA[iaSolicitada] || iaSolicitada);
 
-                        if (iaUsada !== iaSolicitada) {
-                            setStatus(`⚠️ Resumo gerado via ${nomeIA[iaUsada] || iaUsada} (fallback — ${nomeIA[iaSolicitada] || iaSolicitada} indisponível)`, 'aviso');
+                        // Fallback = outro provedor OU outro modelo Gemini (cota diária esgotada)
+                        const houveFallback = iaUsada !== iaSolicitada ||
+                            (iaUsada === 'gemini' && result.modeloSolicitado && chaveUsada !== chaveSolicitada);
+
+                        if (houveFallback) {
+                            setStatus(`⚠️ Resumo gerado via ${nomeUsado} (fallback — ${nomeSolicitado} indisponível)`, 'aviso');
                         } else {
-                            setStatus(`✅ Resumo gerado com sucesso via ${nomeIA[iaUsada] || iaUsada}!`, 'ok');
+                            setStatus(`✅ Resumo gerado com sucesso via ${nomeUsado}!`, 'ok');
                         }
 
                         // Aviso de migração: chave do Gemini no formato antigo (AIza...),
@@ -872,7 +926,7 @@ btnCapturar.addEventListener('click', async () => {
                             }, 3500);
                         }
 
-                        await incrementarContador();
+                        await incrementarContador(iaUsada, result.modeloUsado);
 
                         // Salvar resumo completo no storage
                         const agora = new Date().toISOString();
@@ -896,7 +950,7 @@ btnCapturar.addEventListener('click', async () => {
                         await salvarNoHistorico(htmlFormatado, result.resumo, {
                             razaoSocial: response.ticket?.razaoSocial || '',
                             numero: response.ticket?.numero || '',
-                            iaUsada: iaUsada
+                            iaUsada: chaveUsada
                         });
 
                         // ── Monta bloco de imagens (reutilizado em copiar E colar) ──
@@ -953,9 +1007,9 @@ btnCapturar.addEventListener('click', async () => {
                                         setStatus('⚠️ Não foi possível colar. Abra a aba de documentação.', 'aviso');
                                     }
 
-                                    setTimeout(() => setStatus(`✅ Resumo gerado via ${nomeIA[iaUsada] || iaUsada}!`, 'ok'), 3000);
+                                    setTimeout(() => setStatus(`✅ Resumo gerado via ${nomeUsado}!`, 'ok'), 3000);
                                 } else {
-                                    setTimeout(() => setStatus(`✅ Resumo gerado via ${nomeIA[iaUsada] || iaUsada}!`, 'ok'), 2000);
+                                    setTimeout(() => setStatus(`✅ Resumo gerado via ${nomeUsado}!`, 'ok'), 2000);
                                 }
                             }
                         }
@@ -1086,7 +1140,7 @@ btnApagar.addEventListener('click', async () => {
                     await salvarNoHistorico(htmlFormatado, result.resumo, {
                         razaoSocial: '',
                         numero: '',
-                        iaUsada: result.iaUsada || result.modelo || 'gemini'
+                        iaUsada: chaveContador(result.iaUsada || 'gemini', result.modeloUsado)
                     });
                 }
             } catch (err) {

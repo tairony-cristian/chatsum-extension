@@ -193,7 +193,7 @@ async def gerar_resumo(request: ResumoRequest):
     global ultimo_resumo_cache
 
     ia_provider = request.iaProvider
-    logger.warning(f"📥 Nova requisição (modo: {request.modo} | IA: {ia_provider})")
+    logger.warning(f"📥 Nova requisição (modo: {request.modo} | IA: {ia_provider} | modelo: {request.geminiModel})")
 
     try:
         # 1. Sanitiza dados sensíveis
@@ -239,7 +239,8 @@ async def gerar_resumo(request: ResumoRequest):
                 texto=texto_limpo,
                 prompt_template=prompt_template,
                 ultimo_tecnico=request.ultimoTecnico,
-                ia_provider=ia_provider
+                ia_provider=ia_provider,
+                gemini_model=request.geminiModel
             )
             if not resumo:
                 raise HTTPException(status_code=500, detail="IA retornou resumo vazio")
@@ -250,8 +251,8 @@ async def gerar_resumo(request: ResumoRequest):
                 status_code=429,
                 content={
                     "detail": (
-                        "Limite diário de requisições atingido. "
-                        "Tente outro provedor de IA ou aguarde a renovação à meia-noite."
+                        "Limite diário de requisições atingido em todos os modelos disponíveis. "
+                        "Tente outro provedor de IA ou aguarde a renovação."
                     ),
                     "quota_type": "daily",
                     "retry_after": None,
@@ -310,6 +311,8 @@ async def gerar_resumo(request: ResumoRequest):
             modo=request.modo,
             iaUsada=ai_service.get_model_name() or ia_provider,
             iaSolicitada=ia_provider,
+            modeloUsado=ai_service.get_specific_model_name(),
+            modeloSolicitado=request.geminiModel if ia_provider == "gemini" else None,
             avisoChaveGemini=ai_service.get_aviso_chave_gemini()
         )
 
