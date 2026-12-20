@@ -145,6 +145,7 @@ function obterDataHoje() {
 
 // Nomes curtos por modelo (chave = identificador usado no contador e no histórico)
 const NOMES_MODELOS = {
+    'gemini-3.5-flash': 'Gemini 3.5',  // usado só pelo resumo de áudio
     'gemini-2.5-flash': 'Gemini 2.5',
     'gemini-3.5-flash-lite': 'Gemini 3.5 Lite',
     gemini: 'Gemini',
@@ -167,7 +168,7 @@ function renderizarContador(contadores) {
 
     // Gemini sempre aparece; Groq/GPT só quando usados no dia
     const chaves = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
-    ['groq', 'openai'].forEach(k => { if (contadores[k]) chaves.push(k); });
+    ['gemini-3.5-flash', 'groq', 'openai'].forEach(k => { if (contadores[k]) chaves.push(k); });
 
     const partes = chaves.map(k => `${NOMES_MODELOS[k]}: ${contadores[k] || 0}`);
     contadorDiv.querySelector('.cont-modelos').textContent = `📊 Hoje — ${partes.join(' · ')}`;
@@ -634,6 +635,7 @@ function renderizarHistorico() {
     histRazaoSocial.textContent = item.razaoSocial || '—';
     histTicket.textContent = item.numero ? `#${item.numero}` : '—';
     histIA.textContent = {
+        'gemini-3.5-flash': '✨ Gemini 3.5',
         'gemini-2.5-flash': '✨ Gemini 2.5',
         'gemini-3.5-flash-lite': '✨ Gemini 3.5 Lite',
         gemini: '✨ Gemini',

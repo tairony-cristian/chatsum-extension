@@ -78,7 +78,13 @@
     <section id="secResultados" hidden>
       <div class="linha titulo-secao">
         <h2>Resumos gerados nesta página</h2>
-        <button id="btnLimparResultados" class="mini" title="Tira os cartões da tela. Os resumos continuam no .txt e no Histórico do popup.">🧹 Limpar lista</button>
+        <!-- Mesmo navegador da aba Histórico do popup: 1 = o último resumo gerado -->
+        <div class="res-nav">
+          <button id="btnResAnterior" class="nav" title="Anterior (mais recente)">&#x25C4;</button>
+          <span id="resIndice" class="indice">1 / 1</span>
+          <button id="btnResProximo" class="nav" title="Próximo (mais antigo)">&#x25BA;</button>
+        </div>
+        <button id="btnLimparResultados" class="mini" title="Tira os resumos da tela. Eles continuam no .txt e no Histórico do popup.">🧹 Limpar lista</button>
       </div>
       <div id="resultados"></div>
     </section>

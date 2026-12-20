@@ -186,7 +186,7 @@ const CHAT_PADRAO = {
     assert.equal(p.$('audUnificar').checked, true);
     assert.equal(p.$('audCopiar').checked, true);
     assert.equal(p.$('audApagar').checked, false);
-    assert.equal(p.$('audModelo').value, 'mesmo');
+    assert.equal(p.$('audModelo').value, 'gemini-3.5-flash');
     assert.equal(p.$('audPromptAtivo').value, 'default');
     assert.equal(p.$('audEditorPrompt').style.display, 'none');
     assert.match(p.$('audModeloInfo').textContent, /Gemini 3\.5 Flash-Lite/);
@@ -220,6 +220,27 @@ const CHAT_PADRAO = {
     assert.equal(p.dados.audioPrefs.modelo, 'gemini-2.5-flash');
     assert.equal(p.dados.audioPrefs.periodo, 30, 'o período escolhido na página não pode ser perdido');
     for (const [k, v] of Object.entries(CHAT_PADRAO)) assert.deepEqual(p.dados[k], v, `a chave do chat "${k}" foi alterada`);
+  });
+
+  await teste('aba Áudio: "mesmo" antigo (sem marcador) aparece como 3.5 Flash; "mesmo" explícito é mantido', async () => {
+    const antigo = await abrir({ storage: { audioPrefs: { modelo: 'mesmo' } } });
+    assert.equal(antigo.$('audModelo').value, 'gemini-3.5-flash');
+    const explicito = await abrir({ storage: { audioPrefs: { modelo: 'mesmo', modeloVersao: 2 } } });
+    assert.equal(explicito.$('audModelo').value, 'mesmo');
+  });
+
+  await teste('aba Áudio: salvar "mesmo" grava o marcador modeloVersao 2 (escolha explícita)', async () => {
+    const p = await abrir({ storage: { ...CHAT_PADRAO } });
+    p.$('audModelo').value = 'mesmo';
+    p.$('audBtnSalvar').click();
+    await esperar(() => p.chavesGravadas.has('audioPrefs'));
+    assert.equal(p.dados.audioPrefs.modelo, 'mesmo');
+    assert.equal(p.dados.audioPrefs.modeloVersao, 2);
+  });
+
+  await teste('aba Áudio: o seletor lista o 3.5 Flash primeiro', async () => {
+    const p = await abrir({});
+    assert.equal(p.$('audModelo').options[0].value, 'gemini-3.5-flash');
   });
 
   await teste('aba Áudio: apagar original pede confirmação e recusar desfaz', async () => {

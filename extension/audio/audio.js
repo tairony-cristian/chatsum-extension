@@ -9,6 +9,7 @@
   const $ = (id) => document.getElementById(id);
 
   const NOMES_MODELOS = {
+    'gemini-3.5-flash': 'Gemini 3.5',
     'gemini-2.5-flash': 'Gemini 2.5',
     'gemini-3.5-flash-lite': 'Gemini 3.5 Lite',
     groq: 'Groq',
@@ -20,9 +21,11 @@
     apagarOriginal: false,
     apagarSemCopiaConfirmado: false,
     periodo: 7,
-    modelo: 'mesmo', // 'mesmo' = o modelo da aba Geral; ou um modelo específico para áudio
+    modelo: 'gemini-3.5-flash', // padrão do áudio; 'mesmo' = o modelo da aba Geral (escolha explícita)
   };
-  const MODELOS_GEMINI = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+  // Ordem = do melhor ao pior (é a ordem do fallback no servidor)
+  const MODELOS_GEMINI = ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+  const MODELO_AUDIO_PADRAO = 'gemini-3.5-flash';
   const INTERVALO_ENTRE_RESUMOS_MS = 2000;
   const MAX_ESPERA_JOB_MS = 20 * 60 * 1000;
 
@@ -36,9 +39,10 @@
     selecionados: new Set(),
     situacao: new Map(), // id do grupo -> { tipo, texto }
     celulas: new Map(), // id do grupo -> <td> da situação
-    resultados: [],
+    resultados: [], // resumos gerados, o mais recente primeiro
+    indiceResultado: 0, // qual deles está na tela (0 = o último gerado)
     prefs: { ...PREFS_PADRAO },
-    geminiModel: 'gemini-2.5-flash', // modelo efetivo do áudio (ver modeloEfetivo)
+    geminiModel: 'gemini-3.5-flash', // modelo efetivo do áudio (ver modeloEfetivo)
     modeloOrigem: 'geral',
     promptCustom: '', // prompt personalizado do áudio ('' = usa o padrão do servidor)
     ocultos: 0,
@@ -152,10 +156,17 @@
   // Configuração de áudio (definida em Configurações → Áudio)
   // ─────────────────────────────────────────────
 
-  /** Modelo do áudio: o escolhido na aba Áudio ou, por padrão, o mesmo da aba Geral (chat). */
+  /**
+   * Modelo do áudio: o escolhido na aba Áudio (padrão: 3.5 Flash).
+   * 'mesmo' (modelo da aba Geral) só vale quando escolhido de forma explícita
+   * (salvo com modeloVersao 2); o 'mesmo' antigo era só o padrão e migra para o 3.5 Flash.
+   */
   function modeloEfetivo(prefs, geminiGeral) {
     if (MODELOS_GEMINI.includes(prefs.modelo)) return { modelo: prefs.modelo, origem: 'audio' };
-    return { modelo: MODELOS_GEMINI.includes(geminiGeral) ? geminiGeral : MODELOS_GEMINI[0], origem: 'geral' };
+    if (prefs.modelo === 'mesmo' && prefs.modeloVersao === 2) {
+      return { modelo: MODELOS_GEMINI.includes(geminiGeral) ? geminiGeral : MODELO_AUDIO_PADRAO, origem: 'geral' };
+    }
+    return { modelo: MODELO_AUDIO_PADRAO, origem: 'audio' };
   }
 
   async function carregarConfig() {
@@ -419,7 +430,7 @@
   async function atualizarContador() {
     const c = await lerContadores();
     const total = Object.values(c).reduce((a, b) => a + b, 0);
-    const chaves = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+    const chaves = [...MODELOS_GEMINI];
     ['groq', 'openai'].forEach((k) => c[k] && chaves.push(k));
     const partes = chaves.map((k) => `${NOMES_MODELOS[k]}: ${c[k] || 0}`);
     $('contador').textContent = `📊 Hoje — ${partes.join(' · ')} | Total hoje: ${total}`;
@@ -517,7 +528,7 @@
         continue;
       }
       if (erro.quota_type === 'daily') {
-        definirSituacao(g.id, 'erro', 'Cota diária do Gemini esgotada nos dois modelos');
+        definirSituacao(g.id, 'erro', 'Cota diária do Gemini esgotada em todos os modelos');
         return 'cota_diaria';
       }
       definirSituacao(g.id, 'erro', erro.detail || 'Erro ao gerar o resumo');
@@ -553,6 +564,8 @@
     estado.selecionados.delete(g.id);
     estado.situacao.delete(g.id);
     estado.resultados.unshift(resultado);
+    // Quem está lendo um resumo mais antigo continua nele; no primeiro, aparece o novo
+    if (estado.indiceResultado > 0) estado.indiceResultado++;
     recalcularGrupos();
     render();
     renderResultados();
@@ -627,7 +640,7 @@
     $('progresso').hidden = true;
     const restantes = grupos.length - ok - falhas;
     const linhas = [`${ok} resumo(s) gerado(s)${falhas ? `, ${falhas} com problema` : ''}.`];
-    if (cotaEsgotada) linhas.push('A fila parou: a cota diária do Gemini acabou nos dois modelos.');
+    if (cotaEsgotada) linhas.push('A fila parou: a cota diária do Gemini acabou em todos os modelos.');
     else if (restantes > 0) linhas.push(`${restantes} ficou(aram) sem processar.`);
     mostrar(falhas || cotaEsgotada ? 'aviso' : 'ok', linhas.join('\n'));
     await atualizarLista('silencioso');
@@ -734,9 +747,25 @@
     return div;
   }
 
+  /** Mostra um resumo por vez, como a aba Histórico do popup: 1 / N, sendo 1 o último gerado. */
   function renderResultados() {
-    $('secResultados').hidden = estado.resultados.length === 0;
-    $('resultados').replaceChildren(...estado.resultados.map(cartaoResultado));
+    const n = estado.resultados.length;
+    $('secResultados').hidden = n === 0;
+    if (n === 0) {
+      estado.indiceResultado = 0;
+      $('resultados').replaceChildren();
+      return;
+    }
+    estado.indiceResultado = Math.min(Math.max(estado.indiceResultado, 0), n - 1);
+    $('resultados').replaceChildren(cartaoResultado(estado.resultados[estado.indiceResultado]));
+    $('resIndice').textContent = `${estado.indiceResultado + 1} / ${n}`;
+    $('btnResAnterior').disabled = estado.indiceResultado <= 0;
+    $('btnResProximo').disabled = estado.indiceResultado >= n - 1;
+  }
+
+  function navegarResultados(passo) {
+    estado.indiceResultado += passo;
+    renderResultados();
   }
 
   // ─────────────────────────────────────────────
@@ -835,9 +864,12 @@
         return;
       }
       estado.resultados = [];
+      estado.indiceResultado = 0;
       renderResultados();
     });
     $('btnApagarResumidos').addEventListener('click', apagarResumidosClick);
+    $('btnResAnterior').addEventListener('click', () => navegarResultados(-1));
+    $('btnResProximo').addEventListener('click', () => navegarResultados(1));
     $('btnParar').addEventListener('click', () => {
       estado.parar = true;
       $('btnParar').disabled = true;

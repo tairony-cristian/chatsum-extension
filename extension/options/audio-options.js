@@ -18,9 +18,13 @@
     apagarOriginal: false,
     apagarSemCopiaConfirmado: false,
     periodo: 7,
-    modelo: 'mesmo',
+    modelo: 'gemini-3.5-flash', // padrão do áudio; 'mesmo' só vale se escolhido (modeloVersao 2)
   };
-  const NOMES_MODELOS = { 'gemini-2.5-flash': 'Gemini 2.5 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite' };
+  const NOMES_MODELOS = {
+    'gemini-3.5-flash': 'Gemini 3.5 Flash',
+    'gemini-2.5-flash': 'Gemini 2.5 Flash',
+    'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
+  };
   const PROMPT_MIN = 50;
   const PROMPT_MAX = 10000;
 
@@ -179,7 +183,9 @@
     $('audUnificar').checked = p.unificar;
     $('audCopiar').checked = p.copiar;
     $('audApagar').checked = p.apagarOriginal;
-    $('audModelo').value = p.modelo === 'mesmo' || NOMES_MODELOS[p.modelo] ? p.modelo : 'mesmo';
+    // 'mesmo' sem o marcador era só o padrão antigo: migra para o 3.5 Flash
+    const mesmoExplicito = p.modelo === 'mesmo' && p.modeloVersao === 2;
+    $('audModelo').value = mesmoExplicito || NOMES_MODELOS[p.modelo] ? p.modelo : PADRAO.modelo;
     apagarSemCopiaConfirmado = !!p.apagarSemCopiaConfirmado;
     $('audPromptAtivo').value = s.audioPromptAtivo === 'custom' ? 'custom' : 'default';
     $('audPromptCustom').value = s.audioPromptPersonalizado || '';
@@ -211,6 +217,7 @@
           apagarOriginal: $('audApagar').checked,
           apagarSemCopiaConfirmado,
           modelo: $('audModelo').value,
+          modeloVersao: 2,
         },
         audioPromptAtivo: ativo,
         audioPromptPersonalizado: texto,

@@ -53,6 +53,7 @@ A extensão remove automaticamente os dados abaixo antes de enviar para a IA:
 | Item | Limite |
 |---|---|
 | Requisições diárias — Gemini 2.5 Flash (gratuito) | ~20/dia (cota própria) |
+| Requisições diárias — Gemini 3.5 Flash, usado só no áudio (gratuito) | ~20/dia (cota própria, valor assumido) |
 | Requisições diárias — Gemini 3.5 Flash-Lite (gratuito) | ~500/dia (cota própria) |
 | Groq | 1 resumo por minuto (limite de tokens por minuto do plano gratuito) |
 | Requisições diárias — Groq gratuito | Generoso (varia) |

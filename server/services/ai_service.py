@@ -63,6 +63,11 @@ def _is_daily_quota(response_body: str) -> bool:
     return "perday" in corpo or "per_day" in corpo or "per day" in corpo
 
 
+# Modelos usados só quando pedidos explicitamente (resumo de áudio); não entram
+# na cadeia de fallback do chat (latência alta e variável: 15-95 s em testes).
+MODELOS_SOMENTE_AUDIO = ("gemini-3.5-flash",)
+
+
 def _thinking_config(modelo: str) -> dict:
     """
     Config de 'thinking' desligado/mínimo conforme a família do modelo.
@@ -204,6 +209,9 @@ class AIService:
         todos = list(getattr(settings, 'GEMINI_MODELS', None) or ['gemini-2.5-flash', 'gemini-3.5-flash-lite'])
         if preferido and preferido in todos:
             return [preferido] + [m for m in todos if m != preferido]
+        if preferido and preferido in MODELOS_SOMENTE_AUDIO:
+            # Modelo fora da cadeia do chat (ex: 3.5 Flash, lento p/ chat): só quando pedido
+            return [preferido] + todos
         return todos
 
     def _chamar_gemini(

@@ -109,7 +109,7 @@ except Exception as e:
 
 # Resumo de ligações gravadas (processamento em segundo plano)
 audio_manager = GerenciadorAudio(ai_service)
-MODELOS_GEMINI_PERMITIDOS = ("gemini-2.5-flash", "gemini-3.5-flash-lite")
+MODELOS_GEMINI_PERMITIDOS = ("gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite")
 
 # Cache do último resumo gerado
 ultimo_resumo_cache: Optional[dict] = None
@@ -350,7 +350,7 @@ async def criar_resumo_audio(
     arquivos: List[UploadFile] = File(...),
     ligacoes: str = Form("[]"),
     ultimoTecnico: str = Form(""),
-    geminiModel: str = Form("gemini-2.5-flash"),
+    geminiModel: str = Form("gemini-3.5-flash"),
     promptCustom: str = Form(""),
 ):
     """

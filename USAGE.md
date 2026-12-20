@@ -111,6 +111,7 @@ Se o modelo selecionado estiver indisponível (cota diária esgotada, erro 503 o
 | Provedor / modelo | Limite |
 |---|---|
 | Gemini 2.5 Flash | ~20 requisições/dia |
+| Gemini 3.5 Flash (só áudio) | ~20 requisições/dia (valor assumido; o Google não publica, confira no AI Studio) |
 | Gemini 3.5 Flash-Lite | ~500 requisições/dia |
 | Groq | 1 resumo por minuto (o popup mostra uma contagem regressiva) |
 | OpenAI | Conforme créditos |
@@ -131,7 +132,7 @@ Clique em ⚙️ → aba **🎙️ Áudio** (ou em **⚙️ Configurações de �
 | **👥 Unificar ligações do mesmo cliente** | Ligações pendentes, no mesmo dia e com o mesmo telefone, viram um único resumo (padrão: ligado). |
 | **📋 Copiar o áudio para a pasta do dia** | Padrão: ligado. Desligado: só o resumo (`.txt`) vai para a pasta do dia. |
 | **🗑️ Apagar o áudio original depois de resumir** | Padrão: desligado (o original fica com `[RESUMIDO]` no nome). Pede confirmação; a exclusão **não passa pela Lixeira do Windows**. |
-| **✨ Modelo de IA do áudio** | **Mesmo modelo da aba Geral** (padrão) ou um modelo só para áudio (Gemini 2.5 Flash ou 3.5 Flash-Lite). Áudio só funciona com Gemini; se a cota do modelo acabar, o outro assume. |
+| **✨ Modelo de IA do áudio** | **Gemini 3.5 Flash** (padrão, melhor qualidade, cota de ~20/dia), Gemini 2.5 Flash, 3.5 Flash-Lite ou "Mesmo modelo da aba Geral". Áudio só funciona com Gemini; se a cota do modelo acabar, o próximo assume (3.5 Flash → 2.5 Flash → 3.5 Flash-Lite). |
 | **📝 Prompt do áudio** | Padrão do sistema (ligações) ou **personalizado**, independente do prompt dos chats. Ao escolher "Personalizado" o editor já vem com o prompt padrão para você ajustar; **🔄 Restaurar Padrão** volta ao original. |
 
 Clique em **💾 Salvar configurações de áudio**. A página de áudios, se estiver aberta, passa a usar as mudanças sem recarregar. Essas opções **não alteram os resumos de chat**, e as abas Geral e Prompts continuam valendo só para o chat (exceto o modelo, que o áudio pode herdar).
@@ -147,7 +148,7 @@ No popup, clique em **🎙️ Áudios**. A página abre em uma aba do Chrome e m
 - Use **Resumir** em uma linha, marque várias linhas e clique em **Resumir selecionados**, ou use **Resumir todos**. Os resumos são feitos **um de cada vez**; a página precisa ficar aberta até terminar. **Parar após este** interrompe a fila.
 - Acima de **15 resumos** a página pede confirmação.
 - Também dá para **arrastar áudios** (de qualquer pasta) para a área pontilhada ou clicar nela para selecionar.
-- Cada resumo aparece na parte de baixo com o botão **📋 Copiar com formatação** (negrito, como nos chats). Todos também vão para a aba **📜 Histórico** do popup (20 itens, junto com os resumos de chat). **🧹 Limpar lista** tira os cartões da tela; os resumos continuam no `.txt` e no Histórico.
+- Os resumos gerados aparecem **um por vez** na parte de baixo, como na aba Histórico: use **◄ ►** para navegar (o **1 / N** é sempre o último gerado e o ► leva aos mais antigos). Se você estiver lendo um resumo antigo quando chegar outro, a tela continua nele. Cada resumo tem o botão **📋 Copiar com formatação** (negrito, como nos chats). Todos também vão para a aba **📜 Histórico** do popup (20 itens, junto com os resumos de chat). **🧹 Limpar lista** tira os resumos da tela; os resumos continuam no `.txt` e no Histórico.
 
 ### Mesmo cliente no mesmo dia
 

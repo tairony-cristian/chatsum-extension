@@ -354,3 +354,83 @@ def test_prompts_do_chat_nao_foram_afetados_pelo_audio():
     assert "ÁUDIO" not in chat and "ligação" not in chat.lower().replace("ligações", "")
     assert "PROBLEMA:" in completo and "gravação" not in completo
     assert client.get("/resumidor/prompt-audio").json()["prompt"] != chat
+
+
+# ─────────────────────────────────────────────
+# Regras do prompt padrão do áudio (validadas com ligação real: ver docs/USAGE)
+# ─────────────────────────────────────────────
+
+def test_prompt_padrao_do_audio_pede_completude_e_proibe_ids_falados():
+    prompt = client.get("/resumidor/prompt-audio").json()["prompt"]
+    # completude: versões, caixas, equipamentos, testes e pendências
+    assert "COMPLETO" in prompt
+    assert "versões de software" in prompt and "testes feitos" in prompt and "pendências" in prompt
+    # privacidade: ID de acesso ditado em voz alta nunca entra, nem como "versão" ou "filial"
+    assert "NUNCA escreva números de acesso remoto" in prompt
+    assert "em blocos" in prompt
+    # o acesso remoto é fornecido pelo cliente (evita "forneci os acessos")
+    assert "fornecido pelo CLIENTE" in prompt
+    # a fila do próprio suporte não é problema do sistema do cliente
+    assert "movimento do próprio suporte" in prompt
+    # duvidoso: descrever sem o número, nunca adivinhar
+    assert "SEM o número" in prompt
+    assert "OMITA" not in prompt, "a regra antiga de omitir o que for duvidoso custava detalhes"
+
+
+def test_prompt_padrao_do_audio_nao_traz_ids_reais_de_nenhum_teste():
+    import re as _re
+
+    prompt = client.get("/resumidor/prompt-audio").json()["prompt"]
+    assert not _re.search(r"\b\d{6,}\b", prompt), "o prompt não deve conter sequências longas de dígitos"
+
+
+def test_prompt_padrao_do_audio_mantem_formato_e_status_do_app():
+    prompt = client.get("/resumidor/prompt-audio").json()["prompt"]
+    for titulo in ("🔴 PROBLEMA RELATADO:", "🟡 ANÁLISE TÉCNICA:", "🟢 SOLUÇÃO APRESENTADA:"):
+        assert titulo in prompt
+    assert "Orientação prestada" in prompt and "Ticket Finalizado" in prompt
+    assert "⚠️ Áudio sem fala compreensível." in prompt
+
+
+# ─────────────────────────────────────────────
+# Gemini 3.5 Flash: padrão do áudio, fora da cadeia do chat
+# ─────────────────────────────────────────────
+
+def test_3_5_flash_e_aceito_no_audio(gemini_ok):
+    r = _enviar(modelo="gemini-3.5-flash")
+    assert r.status_code == 202
+    _aguardar(r.json()["jobId"])
+    assert gemini_ok[0]["modelo"] == "gemini-3.5-flash"
+
+
+def test_modelo_padrao_do_audio_e_3_5_flash(gemini_ok):
+    r = client.post(
+        "/resumidor/audio",
+        files=[("arquivos", ("a.mp3", FAKE_MP3, "audio/mpeg"))],
+        data={"ligacoes": "[]", "ultimoTecnico": "Fulano Tecnico"},
+    )
+    assert r.status_code == 202
+    _aguardar(r.json()["jobId"])
+    assert gemini_ok[0]["modelo"] == "gemini-3.5-flash"
+
+
+def test_fallback_do_audio_vai_do_melhor_ao_pior(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_MODELS", ["gemini-2.5-flash", "gemini-3.5-flash-lite"])
+    ordem = main.ai_service._montar_ordem_modelos_gemini("gemini-3.5-flash")
+    assert ordem == ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
+
+def test_chat_nao_usa_3_5_flash_no_fallback(monkeypatch):
+    """O 3.5 Flash só entra na cadeia quando pedido (áudio); o chat segue 2.5 -> 3.5-lite."""
+    monkeypatch.setattr(settings, "GEMINI_MODELS", ["gemini-2.5-flash", "gemini-3.5-flash-lite"])
+    svc = main.ai_service
+    assert svc._montar_ordem_modelos_gemini(None) == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+    assert svc._montar_ordem_modelos_gemini("gemini-2.5-flash") == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+    assert svc._montar_ordem_modelos_gemini("gemini-3.5-flash-lite") == ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    assert svc._montar_ordem_modelos_gemini("modelo-desconhecido") == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
+
+def test_3_5_flash_usa_thinking_minimal():
+    from services.ai_service import _thinking_config
+    assert _thinking_config("gemini-3.5-flash") == {"thinkingLevel": "minimal"}
+    assert _thinking_config("gemini-2.5-flash") == {"thinkingBudget": 0}

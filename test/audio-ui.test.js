@@ -234,7 +234,7 @@ function raizCom(nomes, comMove = false) {
     assert.match(t, /Unificar mesmo cliente: sim/);
     assert.match(t, /Copiar áudio para a pasta do dia: sim/);
     assert.match(t, /Original: marcar com \[RESUMIDO\]/);
-    assert.match(t, /Modelo: Gemini 2\.5 \(igual à aba Geral\)/);
+    assert.match(t, /Modelo: Gemini 3\.5(?! Lite) · Prompt: padrão/);
     assert.match(t, /Prompt: padrão/);
   });
 
@@ -263,14 +263,15 @@ function raizCom(nomes, comMove = false) {
       { hora: '15:05', direcao: 'incoming' },
     ]);
     assert.equal(unif.tecnico, 'Tairony Cristian');
-    assert.equal(unif.modelo, 'gemini-2.5-flash');
+    assert.equal(unif.modelo, 'gemini-3.5-flash');
     for (const post of p.servidor.posts) for (const a of post.arquivos) assert.ok(!/\d{8,}/.test(a.nome), 'telefone vazou no nome');
 
     const dia = raiz.dirs.get(ISO);
     assert.deepEqual(dia.nomes(), [C1, C2, C3, D1, C1.replace('.mp3', '_unificado.txt'), D1.replace('.mp3', '.txt')].sort());
     assert.deepEqual(raiz.nomes(), [C1, C2, C3, D1].map((n) => '[RESUMIDO] ' + n).sort());
     assert.equal(p.linhas().length, 0);
-    assert.equal(p.w.document.querySelectorAll('.resultado').length, 2);
+    assert.equal(p.$('resIndice').textContent, '1 / 2');
+    assert.equal(p.w.document.querySelectorAll('.resultado').length, 1, 'só um resumo na tela por vez');
     assert.match(p.$('contador').textContent, /Gemini 2\.5: 2/);
     assert.match(p.$('contador').textContent, /Total hoje: 2/);
     assert.equal(p.$('btnApagarResumidos').textContent, '🗑️ Apagar áudios já resumidos (4)');
@@ -285,16 +286,38 @@ function raizCom(nomes, comMove = false) {
   });
 
   // ── modelo ──
-  await teste('modelo do áudio: "mesmo da aba Geral" usa o modelo do chat', async () => {
-    const p = await abrir({ raiz: raizCom([C1]), storage: { geminiModel: 'gemini-3.5-flash-lite' } });
+  await teste('modelo do áudio: "mesmo da aba Geral" (escolha explícita) usa o modelo do chat', async () => {
+    const p = await abrir({
+      raiz: raizCom([C1]),
+      storage: { geminiModel: 'gemini-3.5-flash-lite', audioPrefs: { modelo: 'mesmo', modeloVersao: 2 } },
+    });
+    assert.match(p.$('resumoConfig').textContent, /Modelo: Gemini 3\.5 Lite \(igual à aba Geral\)/);
     await rodarFila(p, 'btnTodos');
     assert.equal(p.servidor.posts[0].modelo, 'gemini-3.5-flash-lite');
   });
 
-  await teste('modelo do áudio: sem modelo no chat usa o 2.5 por padrão', async () => {
-    const p = await abrir({ raiz: raizCom([C1]) });
+  await teste('modelo do áudio: padrão é o 3.5 Flash, mesmo com outro modelo no chat', async () => {
+    const p = await abrir({ raiz: raizCom([C1]), storage: { geminiModel: 'gemini-3.5-flash-lite' } });
+    assert.match(p.$('resumoConfig').textContent, /Modelo: Gemini 3\.5(?! Lite)/);
     await rodarFila(p, 'btnTodos');
-    assert.equal(p.servidor.posts[0].modelo, 'gemini-2.5-flash');
+    assert.equal(p.servidor.posts[0].modelo, 'gemini-3.5-flash');
+  });
+
+  await teste('modelo do áudio: "mesmo" antigo (sem marcador) migra para o 3.5 Flash', async () => {
+    const p = await abrir({
+      raiz: raizCom([C1]),
+      storage: { geminiModel: 'gemini-2.5-flash', audioPrefs: { modelo: 'mesmo' } },
+    });
+    await rodarFila(p, 'btnTodos');
+    assert.equal(p.servidor.posts[0].modelo, 'gemini-3.5-flash');
+  });
+
+  await teste('contador do áudio mostra os 3 modelos Gemini', async () => {
+    const p = await abrir({ raiz: raizCom([C1]) });
+    const t = p.$('contador').textContent;
+    assert.match(t, /Gemini 3\.5: 0/);
+    assert.match(t, /Gemini 2\.5: 0/);
+    assert.match(t, /Gemini 3\.5 Lite: 0/);
   });
 
   await teste('modelo próprio do áudio vence o da aba Geral', async () => {
@@ -307,8 +330,8 @@ function raizCom(nomes, comMove = false) {
     assert.equal(p.servidor.posts[0].modelo, 'gemini-3.5-flash-lite');
   });
 
-  await teste('trocar o modelo do chat em outra aba muda o do áudio (quando "mesmo")', async () => {
-    const p = await abrir({ raiz: raizCom([C1]) });
+  await teste('trocar o modelo do chat em outra aba muda o do áudio (quando "mesmo" explícito)', async () => {
+    const p = await abrir({ raiz: raizCom([C1]), storage: { audioPrefs: { modelo: 'mesmo', modeloVersao: 2 } } });
     await p.mudar({ geminiModel: 'gemini-3.5-flash-lite' });
     await rodarFila(p, 'btnTodos');
     assert.equal(p.servidor.posts[0].modelo, 'gemini-3.5-flash-lite');
@@ -595,6 +618,96 @@ function raizCom(nomes, comMove = false) {
     p.w.dispatchEvent(new p.w.Event('focus'));
     await esperar(() => /resumo\(s\) gerado/.test(p.$('mensagem').textContent), 8000);
     assert.equal(p.servidor.posts.length, 2, 'o áudio novo não pode entrar no meio da fila');
+  });
+
+  // ── navegação entre os resumos gerados (igual à aba Histórico do popup) ──
+  const resumoX = (x) => OK({ resumo: `🔴 PROBLEMA RELATADO:\n* Caso **${x}**.` });
+  const textoNaTela = (p) => p.w.document.querySelector('#resultados .corpo').textContent;
+
+  await teste('resumos gerados: um por vez, com ◄ ► e o último gerado em primeiro', async () => {
+    // 3 clientes diferentes; a fila processa do mais recente para o mais antigo e o último a sair é o "C"
+    const nomes = [nomeAudio('100000', '31900000011'), nomeAudio('090000', '31900000012'), nomeAudio('080000', '31900000013')];
+    const p = await abrir({ raiz: raizCom(nomes), roteiro: [resumoX('A'), resumoX('B'), resumoX('C')] });
+    await rodarFila(p, 'btnTodos');
+    assert.equal(p.w.document.querySelectorAll('.resultado').length, 1, 'uma tela só, sem empilhar');
+    assert.equal(p.$('resIndice').textContent, '1 / 3');
+    assert.match(textoNaTela(p), /Caso C/, 'o primeiro é sempre o último resumo gerado');
+    assert.equal(p.$('btnResAnterior').disabled, true);
+    assert.equal(p.$('btnResProximo').disabled, false);
+
+    p.$('btnResProximo').click();
+    assert.equal(p.$('resIndice').textContent, '2 / 3');
+    assert.match(textoNaTela(p), /Caso B/);
+    assert.equal(p.$('btnResAnterior').disabled, false);
+
+    p.$('btnResProximo').click();
+    assert.equal(p.$('resIndice').textContent, '3 / 3');
+    assert.match(textoNaTela(p), /Caso A/);
+    assert.equal(p.$('btnResProximo').disabled, true);
+
+    p.$('btnResAnterior').click();
+    p.$('btnResAnterior').click();
+    assert.equal(p.$('resIndice').textContent, '1 / 3');
+    assert.match(textoNaTela(p), /Caso C/);
+  });
+
+  await teste('resumos gerados: com um só, as duas setas ficam desligadas', async () => {
+    const p = await abrir({ raiz: raizCom([C1]) });
+    await rodarFila(p, 'btnTodos');
+    assert.equal(p.$('resIndice').textContent, '1 / 1');
+    assert.equal(p.$('btnResAnterior').disabled, true);
+    assert.equal(p.$('btnResProximo').disabled, true);
+  });
+
+  await teste('resumos gerados: o botão Copiar copia o resumo que está na tela', async () => {
+    const nomes = [nomeAudio('100000', '31900000011'), nomeAudio('090000', '31900000012')];
+    const p = await abrir({ raiz: raizCom(nomes), roteiro: [resumoX('A'), resumoX('B')] });
+    await rodarFila(p, 'btnTodos');
+    p.$('btnResProximo').click(); // vai para o "A"
+    p.w.document.querySelector('#resultados .topo button').click();
+    await esperar(() => p.cliques.clipboard.length === 1);
+    assert.match(p.cliques.clipboard[0].texto, /Caso A/);
+  });
+
+  await teste('resumos gerados: novo resumo aparece em 1 se você está no primeiro', async () => {
+    const raiz = raizCom([nomeAudio('100000', '31900000011')]);
+    const p = await abrir({ raiz, roteiro: [resumoX('A'), resumoX('B')] });
+    await rodarFila(p, 'btnTodos');
+    assert.match(textoNaTela(p), /Caso A/);
+    raiz.adicionar(nomeAudio('110000', '31900000012'), 900);
+    p.$('btnAtualizar').click();
+    await esperar(() => p.linhas().length === 1);
+    await rodarFila(p, 'btnTodos');
+    assert.equal(p.$('resIndice').textContent, '1 / 2');
+    assert.match(textoNaTela(p), /Caso B/, 'o novo é o 1');
+  });
+
+  await teste('resumos gerados: quem lê um resumo antigo continua nele quando chega outro', async () => {
+    const raiz = raizCom([nomeAudio('100000', '31900000011'), nomeAudio('090000', '31900000012')]);
+    const p = await abrir({ raiz, roteiro: [resumoX('A'), resumoX('B'), resumoX('D')] });
+    await rodarFila(p, 'btnTodos'); // saem A e B; o último gerado (B) é o 1
+    p.$('btnResProximo').click(); // lendo o antigo (A), posição 2 / 2
+    assert.match(textoNaTela(p), /Caso A/);
+    raiz.adicionar(nomeAudio('120000', '31900000013'), 900);
+    p.$('btnAtualizar').click();
+    await esperar(() => p.linhas().length === 1);
+    await rodarFila(p, 'btnTodos');
+    assert.equal(p.$('resIndice').textContent, '3 / 3', 'a posição acompanha, para não trocar o texto na sua frente');
+    assert.match(textoNaTela(p), /Caso A/);
+    p.$('btnResAnterior').click();
+    p.$('btnResAnterior').click();
+    assert.match(textoNaTela(p), /Caso D/, 'o primeiro continua sendo o último gerado');
+  });
+
+  await teste('resumos gerados: limpar lista esconde navegador e zera a posição', async () => {
+    const nomes = [nomeAudio('100000', '31900000011'), nomeAudio('090000', '31900000012')];
+    const p = await abrir({ raiz: raizCom(nomes), roteiro: [resumoX('A'), resumoX('B')] });
+    await rodarFila(p, 'btnTodos');
+    p.$('btnResProximo').click();
+    p.$('btnLimparResultados').click();
+    assert.equal(p.$('secResultados').hidden, true);
+    assert.equal(p.w.document.querySelectorAll('.resultado').length, 0);
+    assert.equal(p.$('resultados').children.length, 0);
   });
 
   // ── histórico ──
