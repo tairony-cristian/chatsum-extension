@@ -100,6 +100,11 @@ class PromptManager:
         return cls.load_prompt('completo')
     
     @classmethod
+    def get_prompt_audio(cls) -> str:
+        """Retorna prompt para resumo de ligações gravadas (templates/audio.txt)"""
+        return cls.load_prompt('audio')
+
+    @classmethod
     def get_prompt_for_mode(cls, modo: str) -> str:
         """
         Retorna prompt apropriado para o modo

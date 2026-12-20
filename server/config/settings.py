@@ -37,6 +37,12 @@ class Settings:
     # tem 8000 tokens/min; um resumo por minuto evita o erro 429. 0 desativa.
     GROQ_MIN_INTERVAL_SECONDS: int = int(os.getenv('GROQ_MIN_INTERVAL_SECONDS', '60'))
     
+    # Áudio (resumo de ligações)
+    AUDIO_MAX_MB: int = int(os.getenv('AUDIO_MAX_MB', '100'))              # tamanho máximo por arquivo
+    AUDIO_MAX_FILES: int = int(os.getenv('AUDIO_MAX_FILES', '10'))         # áudios por resumo unificado
+    AUDIO_INLINE_MAX_MB: int = int(os.getenv('AUDIO_INLINE_MAX_MB', '14')) # acima disso usa a Files API
+    AUDIO_REQUEST_TIMEOUT: int = int(os.getenv('AUDIO_REQUEST_TIMEOUT', '300'))
+
     # Rate Limiting
     MAX_REQUESTS_PER_DAY: int = int(os.getenv('MAX_REQUESTS_PER_DAY', '50'))
     

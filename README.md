@@ -12,7 +12,8 @@
 
 - ✨ **Resumo Automático** — Gera resumos técnicos profissionais com um clique
 - 🤖 **Multi-IA** — Suporte a Gemini, Groq e OpenAI com fallback automático
-- 📜 **Histórico** — Últimos 10 resumos salvos com navegação ◀ ▶
+- 📜 **Histórico** — Últimos 20 resumos (chats e ligações) salvos com navegação ◀ ▶
+- 🎙️ **Ligações gravadas** — Transcreve e resume áudios de atendimento por telefone, com unificação por cliente e organização por dia
 - 🎫 **Auto-extração** — Captura razão social e número do ticket automaticamente do Movidesk
 - 📝 **Prompts Personalizáveis** — Customize o estilo dos resumos (limite 10.000 chars)
 - 🔄 **Carregar mais automático** — Clica em todos os botões "Carregar mais" do chat
@@ -57,7 +58,7 @@ A extensão remove automaticamente os dados abaixo antes de enviar para a IA:
 | Requisições diárias — Groq gratuito | Generoso (varia) |
 | Tamanho máximo do chat | 50.000 caracteres |
 | Tamanho máximo do prompt personalizado | 10.000 caracteres |
-| Resumos no histórico | 10 itens |
+| Resumos no histórico | 20 itens |
 
 ---
 
@@ -74,7 +75,7 @@ A extensão remove automaticamente os dados abaixo antes de enviar para a IA:
 
 ### v2.0.0
 - ✨ Suporte a múltiplos provedores de IA (Gemini, Groq, OpenAI)
-- 📜 Aba de histórico com os últimos 10 resumos
+- 📜 Aba de histórico com os últimos resumos (hoje: 20)
 - 🎫 Extração automática de razão social e ticket do Movidesk
 - 🔄 Clique automático em todos os botões "Carregar mais"
 - 📝 Editor de prompt com contador de caracteres (limite 10.000)

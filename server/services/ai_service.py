@@ -206,7 +206,19 @@ class AIService:
             return [preferido] + [m for m in todos if m != preferido]
         return todos
 
-    def _chamar_gemini(self, prompt: str, modelo_preferido: Optional[str] = None) -> Optional[str]:
+    def _chamar_gemini(
+        self,
+        prompt: str,
+        modelo_preferido: Optional[str] = None,
+        partes_extra: Optional[list] = None,
+        timeout: Optional[float] = None,
+        info: Optional[dict] = None,
+    ) -> Optional[str]:
+        """
+        partes_extra: partes adicionais do conteúdo (ex: áudio inline_data / file_data).
+        timeout: sobrescreve REQUEST_TIMEOUT (áudio demora mais que texto).
+        info: dict preenchido com {'modelo': ...} (seguro para uso em threads).
+        """
         if not settings.GEMINI_API_KEY:
             raise ProviderNotConfiguredError("GEMINI_API_KEY não configurada")
 
@@ -231,7 +243,7 @@ class AIService:
 
         for modelo in modelos:
             payload = {
-                "contents": [{"parts": [{"text": prompt}]}],
+                "contents": [{"parts": [{"text": prompt}] + list(partes_extra or [])}],
                 "generationConfig": {
                     "temperature": 0.7,
                     "topK": 40,
@@ -250,7 +262,7 @@ class AIService:
                         logger.warning(f"[Gemini] Tentativa {tentativa} com {modelo}")
 
                     url = f"{base_url}/models/{modelo}:generateContent"
-                    with httpx.Client(timeout=settings.REQUEST_TIMEOUT) as client:
+                    with httpx.Client(timeout=timeout or settings.REQUEST_TIMEOUT) as client:
                         response = client.post(
                             url, json=payload,
                             headers=request_headers,
@@ -304,6 +316,8 @@ class AIService:
                         if texto:
                             logger.info(f"[Gemini] OK com {modelo}")
                             self.ultimo_modelo_especifico = modelo
+                            if info is not None:
+                                info['modelo'] = modelo
                             return texto
 
                 except (DailyQuotaExceededError, RateLimitError, ServiceUnavailableError, ProviderNotConfiguredError):
@@ -467,6 +481,38 @@ class AIService:
         if choices:
             return choices[0].get("message", {}).get("content", "").strip() or None
         return None
+
+    def gemini_auth(self) -> tuple:
+        """(headers, params) de autenticação do Gemini conforme o tipo de chave."""
+        if _is_auth_key_gemini(settings.GEMINI_API_KEY):
+            return {"x-goog-api-key": settings.GEMINI_API_KEY}, {}
+        return {}, {"key": settings.GEMINI_API_KEY}
+
+    def generate_audio_summary(
+        self,
+        prompt: str,
+        partes_audio: list,
+        modelo_preferido: Optional[str] = None,
+    ) -> tuple:
+        """
+        Resume áudio(s) com o Gemini (fallback automático entre os modelos Gemini).
+        Groq e OpenAI não entram: não recebem áudio neste fluxo.
+
+        Returns: (resumo, modelo_usado)
+        Raises: DailyQuotaExceededError, RateLimitError, ServiceUnavailableError,
+                TimeoutError, ProviderNotConfiguredError, QuotaExceededError
+        """
+        info: dict = {}
+        texto = self._chamar_gemini(
+            prompt,
+            modelo_preferido,
+            partes_extra=partes_audio,
+            timeout=getattr(settings, 'AUDIO_REQUEST_TIMEOUT', 300),
+            info=info,
+        )
+        if not texto:
+            raise QuotaExceededError("O Gemini não retornou resumo para o áudio.")
+        return texto, info.get('modelo')
 
     def get_model_name(self) -> str:
         return self.ultimo_modelo_usado or "nenhum"

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatSum - Resumo de Ligações</title>
+  <link rel="stylesheet" href="audio.css">
+</head>
+<body>
+  <main>
+    <header class="cabecalho">
+      <div>
+        <h1>🎙️ Resumo de Ligações</h1>
+        <p class="sub">Transcreve e resume as gravações de atendimento por telefone.</p>
+      </div>
+      <button id="btnConfig" title="Pasta, modelo, prompt e demais opções de áudio">⚙️ Configurações de áudio</button>
+    </header>
+
+    <!-- Pasta e configuração atual (alterações são feitas em Configurações → Áudio) -->
+    <section class="card" id="secPasta">
+      <div class="linha">
+        <strong>📁 Pasta de gravações:</strong>
+        <span id="pastaStatus" class="muted">nenhuma pasta configurada</span>
+        <button id="btnReconectar" class="aviso mini" hidden>🔓 Permitir acesso à pasta</button>
+        <button id="btnConfigurarPasta" class="mini" hidden>Escolher em Configurações</button>
+      </div>
+      <p id="resumoConfig" class="muted pequeno resumo-config"></p>
+    </section>
+
+    <!-- Arrastar áudios -->
+    <section id="dropZone" class="drop" tabindex="0">
+      <div>⬇️ <strong>Arraste áudios aqui</strong> ou <u>clique para selecionar</u></div>
+      <div class="muted pequeno">mp3, wav, aac, ogg, flac, aiff</div>
+      <input type="file" id="inputArquivos" accept=".mp3,.wav,.aac,.ogg,.flac,.aiff,.aif,audio/*" multiple hidden>
+    </section>
+
+    <!-- Lista -->
+    <section class="card" id="secLista">
+      <div class="barra">
+        <label class="marcar-todos"><input type="checkbox" id="chkTodos"> Marcar todos</label>
+        <button id="btnSelecionados" class="primario" disabled>▶ Resumir selecionados (0)</button>
+        <button id="btnTodos" disabled>▶▶ Resumir todos (0)</button>
+        <button id="btnParar" class="aviso" hidden>⏹ Parar após este</button>
+        <button id="btnAtualizar" disabled title="Procura áudios novos na pasta e tira da lista os já resumidos">🔄 Atualizar lista</button>
+        <span id="ultimaAtualizacao" class="muted pequeno"></span>
+        <span class="espaco"></span>
+        <label class="periodo">Pendentes de
+          <select id="selPeriodo">
+            <option value="1">hoje</option>
+            <option value="7">últimos 7 dias</option>
+            <option value="30">últimos 30 dias</option>
+            <option value="0">todos</option>
+          </select>
+        </label>
+        <button id="btnApagarResumidos" class="perigo-btn" disabled>🗑️ Apagar áudios já resumidos (0)</button>
+      </div>
+      <div id="progresso" class="progresso" hidden></div>
+      <div id="mensagem" class="mensagem" hidden></div>
+
+      <table id="tabela">
+        <thead>
+          <tr>
+            <th class="c-chk"></th>
+            <th>Horário</th>
+            <th>Telefone</th>
+            <th>Ligação</th>
+            <th class="dir">Tamanho</th>
+            <th>Situação</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="tabelaCorpo"></tbody>
+      </table>
+      <p id="vazio" class="muted vazio" hidden></p>
+    </section>
+
+    <!-- Resultados da sessão -->
+    <section id="secResultados" hidden>
+      <div class="linha titulo-secao">
+        <h2>Resumos gerados nesta página</h2>
+        <button id="btnLimparResultados" class="mini" title="Tira os cartões da tela. Os resumos continuam no .txt e no Histórico do popup.">🧹 Limpar lista</button>
+      </div>
+      <div id="resultados"></div>
+    </section>
+
+    <footer>
+      <span id="contador" class="muted pequeno"></span>
+    </footer>
+  </main>
+
+  <script src="audio-core.js"></script>
+  <script src="pasta.js"></script>
+  <script src="audio.js"></script>
+</body>
+</html>

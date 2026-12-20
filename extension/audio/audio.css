@@ -1,0 +1,107 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #f4f5f7;
+  color: #222;
+  font: 14px/1.5 "Segoe UI", Arial, sans-serif;
+}
+
+main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 40px; }
+
+header h1 { margin: 0; font-size: 22px; color: #cc0000; }
+header .sub { margin: 2px 0 14px; color: #666; }
+.cabecalho { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.resumo-config { margin: 8px 0 0; }
+.periodo { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #555; }
+h2 { font-size: 16px; margin: 22px 0 8px; }
+.titulo-secao { justify-content: space-between; margin-top: 22px; }
+.titulo-secao h2 { margin: 0; }
+
+.card {
+  background: #fff;
+  border: 1px solid #e2e4e8;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.linha + .linha { margin-top: 8px; }
+.botoes { gap: 8px; }
+.muted { color: #777; }
+.pequeno { font-size: 12px; }
+.espaco { flex: 1; }
+.dir { text-align: right; }
+
+button {
+  font: inherit;
+  padding: 7px 12px;
+  border: 1px solid #c9ccd2;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: #f0f1f4; }
+button:disabled { opacity: .45; cursor: default; }
+button.primario { background: #cc0000; border-color: #cc0000; color: #fff; }
+button.primario:hover:not(:disabled) { background: #a80000; }
+button.aviso { background: #fff7e0; border-color: #e0a800; color: #7a5600; }
+button.perigo-btn { border-color: #e6a0a0; color: #a40000; }
+button.perigo-btn:hover:not(:disabled) { background: #fff0f0; }
+button.mini { padding: 3px 9px; font-size: 12px; }
+
+.drop {
+  border: 2px dashed #b9bdc6;
+  border-radius: 8px;
+  background: #fff;
+  text-align: center;
+  padding: 16px;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.drop.sobre { border-color: #cc0000; background: #fff5f5; }
+
+.grade-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px 18px;
+}
+.opcao { display: flex; gap: 8px; align-items: flex-start; }
+.opcao input[type=checkbox] { margin-top: 4px; }
+.opcao.perigo strong { color: #a40000; }
+.opcao.colunas { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+select { font: inherit; padding: 5px 6px; border: 1px solid #c9ccd2; border-radius: 6px; background: #fff; }
+code { background: #f0f1f4; padding: 0 4px; border-radius: 3px; }
+
+.barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.marcar-todos { display: flex; align-items: center; gap: 5px; margin-right: 6px; }
+
+.progresso { background: #eef3ff; border: 1px solid #c5d4f5; color: #1f3d7a; padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; }
+.mensagem { padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; white-space: pre-line; }
+.mensagem.ok { background: #eaf7ee; border: 1px solid #a8d8b5; color: #1d5b30; }
+.mensagem.erro { background: #fdeeee; border: 1px solid #efb1b1; color: #8a1212; }
+.mensagem.aviso { background: #fff7e0; border: 1px solid #ecd28a; color: #7a5600; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; color: #666; font-weight: 600; padding: 6px 8px; border-bottom: 2px solid #e2e4e8; }
+td { padding: 6px 8px; border-bottom: 1px solid #eef0f2; vertical-align: middle; }
+.c-chk { width: 28px; }
+tr.cabecalho-dia td { background: #f7f8fa; font-weight: 600; color: #444; padding-top: 10px; }
+tr.selecionada td { background: #fff8f8; }
+.tag-grupo { display: inline-block; background: #e8efff; color: #1f3d7a; border-radius: 10px; padding: 0 8px; font-size: 12px; margin-left: 4px; }
+.estado-erro { color: #a40000; }
+.estado-ok { color: #1d7a3c; }
+.estado-ativo { color: #1f3d7a; }
+.estado-aviso { color: #7a5600; }
+.vazio { padding: 18px 4px; }
+
+.resultado { background: #fff; border: 1px solid #e2e4e8; border-radius: 8px; margin-bottom: 10px; }
+.resultado > .topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid #eef0f2; background: #fafbfc; border-radius: 8px 8px 0 0; }
+.resultado .titulo { font-weight: 600; }
+.resultado .corpo { padding: 12px 14px; font-family: Arial, sans-serif; font-size: 13px; line-height: 1.6; }
+.resultado .salvo { padding: 8px 14px; border-top: 1px solid #eef0f2; font-size: 12px; color: #555; }
+.resultado .salvo.problema { color: #7a5600; background: #fffaf0; }
+
+footer { margin-top: 18px; text-align: center; }

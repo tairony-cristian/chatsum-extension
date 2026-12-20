@@ -25,6 +25,7 @@
       <button class="tab-btn active" data-tab="geral">⚙️ Geral</button>
       <button class="tab-btn" data-tab="servidor">🌐 Servidor</button>
       <button class="tab-btn" data-tab="prompts">📝 Prompts</button>
+      <button class="tab-btn" data-tab="audio">🎙️ Áudio</button>
       <button class="tab-btn" data-tab="avancado">🔧 Avançado</button>
       <button class="tab-btn" data-tab="sobre">ℹ️ Sobre</button>
     </nav>
@@ -305,6 +306,117 @@
         <button id="btnSalvarPrompt" class="btn-primary">💾 Salvar Prompt</button>
       </section>
 
+      <!-- TAB: Áudio (resumo de ligações). Independente do chat: usa só chaves audio* do storage -->
+      <section id="tab-audio" class="tab-content">
+        <h2>Resumo de Ligações (áudio)</h2>
+        <p class="label-description" style="margin-bottom: 18px;">
+          Configurações da página <strong>🎙️ Áudios</strong> do popup. Elas não alteram os resumos de chat.
+        </p>
+
+        <!-- Aviso: o resumo de áudio depende do Gemini -->
+        <div id="audAvisoGemini" style="margin-bottom: 20px; padding: 12px 14px; border: 1px solid #90caf9; border-radius: 6px; background: var(--info-light, #e3f2fd); line-height: 1.5;">
+          <strong>ℹ️ É necessário ter a IA do Gemini para gerar os resumos de áudio.</strong><br>
+          A chave <code>GEMINI_API_KEY</code> precisa estar configurada no servidor. Sem ela, o resumo de áudio não é gerado.
+        </div>
+
+        <!-- Pasta -->
+        <div class="setting-group">
+          <label class="setting-label">
+            <span class="label-text">📁 Pasta de gravações</span>
+            <span class="label-description">
+              Pasta onde o telefone grava as ligações. Dentro dela é criada uma subpasta por dia com os resumos (.txt) e a cópia dos áudios.
+            </span>
+          </label>
+          <div id="audPastaStatus" class="provider-info">nenhuma pasta configurada</div>
+          <div class="prompt-actions">
+            <button id="audBtnEscolherPasta" class="btn-secondary">📁 Escolher pasta…</button>
+            <button id="audBtnPermitir" class="btn-secondary" style="display: none;">🔓 Permitir acesso à pasta</button>
+          </div>
+        </div>
+
+        <!-- Unificar -->
+        <div class="setting-group">
+          <label class="setting-checkbox">
+            <input type="checkbox" id="audUnificar">
+            <span>👥 Unificar ligações do mesmo cliente no mesmo dia</span>
+          </label>
+          <small style="display: block; margin-top: 4px; color: #888; padding-left: 24px;">
+            Ligações ainda pendentes com o mesmo telefone e a mesma data geram um único resumo, em ordem cronológica.
+          </small>
+        </div>
+
+        <!-- Copiar -->
+        <div class="setting-group">
+          <label class="setting-checkbox">
+            <input type="checkbox" id="audCopiar">
+            <span>📋 Copiar o áudio para a pasta do dia</span>
+          </label>
+          <small style="display: block; margin-top: 4px; color: #888; padding-left: 24px;">
+            Desmarcado: só o resumo (.txt) é guardado na pasta do dia.
+          </small>
+        </div>
+
+        <!-- Apagar original -->
+        <div class="setting-group">
+          <label class="setting-checkbox">
+            <input type="checkbox" id="audApagar">
+            <span>🗑️ Apagar o áudio original depois de resumir</span>
+          </label>
+          <small style="display: block; margin-top: 4px; color: #888; padding-left: 24px;">
+            Desmarcado: o original continua na pasta com <code>[RESUMIDO]</code> no início do nome (e pode ser apagado depois pelo botão da página).
+            A exclusão não passa pela Lixeira do Windows.
+          </small>
+        </div>
+
+        <!-- Modelo -->
+        <div class="setting-group">
+          <label class="setting-label">
+            <span class="label-text">✨ Modelo de IA do áudio</span>
+            <span class="label-description">
+              Áudio funciona só com o Gemini (Groq e GPT não recebem áudio). Se a cota do modelo acabar, o outro Gemini assume.
+            </span>
+          </label>
+          <select id="audModelo" class="select-input">
+            <option value="mesmo">Mesmo modelo da aba Geral</option>
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+          </select>
+          <small id="audModeloInfo" style="display: block; margin-top: 4px; color: #888;"></small>
+        </div>
+
+        <!-- Prompt -->
+        <div class="setting-group">
+          <label class="setting-label">
+            <span class="label-text">📝 Prompt do áudio</span>
+            <span class="label-description">
+              Independente do prompt dos chats (aba Prompts). Use <code>{ultimo_tecnico}</code> para o nome do técnico.
+            </span>
+          </label>
+          <select id="audPromptAtivo" class="select-input">
+            <option value="default">Padrão do sistema (ligações)</option>
+            <option value="custom">Personalizado</option>
+          </select>
+
+          <div id="audEditorPrompt" style="display: none; margin-top: 12px;">
+            <textarea id="audPromptCustom" class="textarea-prompt" rows="15"
+              placeholder="Digite o prompt personalizado do áudio..."></textarea>
+            <div class="char-counter">
+              <span id="audPromptCount">0</span>&nbsp;/&nbsp;10.000 caracteres
+            </div>
+            <div class="prompt-tip">
+              💡 O horário e o sentido de cada ligação (recebida/feita) são anexados automaticamente ao prompt.
+            </div>
+            <div class="prompt-actions">
+              <button id="audBtnRestaurar" class="btn-secondary">🔄 Restaurar Padrão</button>
+              <button id="audBtnValidar" class="btn-secondary">✓ Validar</button>
+            </div>
+            <div id="audPromptStatus" class="prompt-status"></div>
+          </div>
+        </div>
+
+        <button id="audBtnSalvar" class="btn-primary">💾 Salvar configurações de áudio</button>
+      </section>
+
       <!-- TAB: Avançado -->
       <section id="tab-avancado" class="tab-content">
         <h2>Configurações Avançadas</h2>
@@ -411,5 +523,7 @@
   </div>
 
   <script src="options.js" type="module"></script>
+  <script src="../audio/pasta.js"></script>
+  <script src="audio-options.js"></script>
 </body>
 </html>

@@ -556,10 +556,10 @@ function verificarProviderSelecionado(provider) {
 // HISTÓRICO DE RESUMOS
 // ============================================
 
-const MAX_HISTORICO = 10;
+const MAX_HISTORICO = 20;  // mesmo valor de LIMITE_HISTORICO em audio/audio-core.js
 
 /**
- * Salva novo resumo no histórico (máximo 10, mais recente primeiro)
+ * Salva novo resumo no histórico (máximo 20, mais recente primeiro)
  */
 async function salvarNoHistorico(resumoHtml, resumoOriginal, ticket) {
     const data = await chrome.storage.local.get('historicoResumos');
@@ -589,7 +589,7 @@ async function salvarNoHistorico(resumoHtml, resumoOriginal, ticket) {
         timestamp: agora.toISOString()
     };
 
-    // Adiciona no início (mais recente primeiro) e limita a 10
+    // Adiciona no início (mais recente primeiro) e limita a MAX_HISTORICO
     hist.unshift(item);
     if (hist.length > MAX_HISTORICO) hist = hist.slice(0, MAX_HISTORICO);
 
@@ -690,6 +690,26 @@ if (selectGeminiModel) {
         await chrome.storage.local.set({ geminiModel: selectGeminiModel.value });
         console.log('[ChatSum] Modelo Gemini alterado para:', selectGeminiModel.value);
         setStatus(`Modelo: ${NOMES_MODELOS[selectGeminiModel.value] || selectGeminiModel.value}`, 'info');
+    });
+}
+
+// ============================================
+// EVENTO: ABRIR PÁGINA DE ÁUDIOS (resumo de ligações)
+// ============================================
+
+const btnAbrirAudios = document.getElementById('abrirAudios');
+if (btnAbrirAudios) {
+    btnAbrirAudios.addEventListener('click', async () => {
+        const url = chrome.runtime.getURL('audio/audio.html');
+        const abertas = await chrome.tabs.query({ url });
+        if (abertas.length > 0) {
+            // Já está aberta: só traz para a frente
+            await chrome.tabs.update(abertas[0].id, { active: true });
+            await chrome.windows.update(abertas[0].windowId, { focused: true });
+        } else {
+            await chrome.tabs.create({ url });
+        }
+        window.close();
     });
 }
 

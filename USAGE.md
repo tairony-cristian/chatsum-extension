@@ -8,10 +8,11 @@
 2. [Gerar um Resumo](#-gerar-um-resumo)
 3. [Aba Histórico](#-aba-histórico)
 4. [Seletor de IA](#-seletor-de-ia)
-5. [Modos de Resumo](#-modos-de-resumo)
-6. [Prompts Personalizados](#-prompts-personalizados)
-7. [Configurações](#configuracoes)
-8. [Dicas de Uso](#-dicas-de-uso)
+5. [Resumo de Ligações (áudio)](#️-resumo-de-ligações-áudio)
+6. [Modos de Resumo](#-modos-de-resumo)
+7. [Prompts Personalizados](#-prompts-personalizados)
+8. [Configurações](#configuracoes)
+9. [Dicas de Uso](#-dicas-de-uso)
 
 ---
 
@@ -57,7 +58,7 @@ Não há problema. Na próxima vez que abrir a extensão, ela detectará que há
 
 ## 📜 Aba Histórico
 
-O histórico salva automaticamente os **últimos 10 resumos** gerados, persistindo entre sessões mesmo após fechar o Chrome.
+O histórico salva automaticamente os **últimos 20 resumos** gerados (de chats **e de ligações**), persistindo entre sessões mesmo após fechar o Chrome.
 
 ### Como usar
 
@@ -78,6 +79,8 @@ O histórico salva automaticamente os **últimos 10 resumos** gerados, persistin
 ### Editar razão social ou ticket
 
 Se a extração automática pegou dados incorretos, clique diretamente no campo — uma caixa de edição será aberta para corrigir.
+
+Os resumos de **ligações** aparecem como **📞 Ligação (telefone)**, com a data e a hora da ligação, e o campo do ticket vazio: clique nele para informar o número.
 
 ### Copiar resumo do histórico
 
@@ -111,6 +114,66 @@ Se o modelo selecionado estiver indisponível (cota diária esgotada, erro 503 o
 | Gemini 3.5 Flash-Lite | ~500 requisições/dia |
 | Groq | 1 resumo por minuto (o popup mostra uma contagem regressiva) |
 | OpenAI | Conforme créditos |
+
+---
+
+## 🎙️ Resumo de Ligações (áudio)
+
+Para atendimentos por telefone gravados. O áudio é transcrito e resumido pelo Gemini com o mesmo formato 🔴🟡🟢 dos chats. É independente do resumo de chat: as configurações, o prompt e a página são separados.
+
+### Configurar (uma vez)
+
+Clique em ⚙️ → aba **🎙️ Áudio** (ou em **⚙️ Configurações de áudio** na própria página de áudios):
+
+| Opção | O que faz |
+|---|---|
+| **📁 Pasta de gravações** | Pasta onde o telefone grava as ligações (escolha uma vez). O Chrome pode pedir um clique em "Permitir acesso" quando for reaberto. |
+| **👥 Unificar ligações do mesmo cliente** | Ligações pendentes, no mesmo dia e com o mesmo telefone, viram um único resumo (padrão: ligado). |
+| **📋 Copiar o áudio para a pasta do dia** | Padrão: ligado. Desligado: só o resumo (`.txt`) vai para a pasta do dia. |
+| **🗑️ Apagar o áudio original depois de resumir** | Padrão: desligado (o original fica com `[RESUMIDO]` no nome). Pede confirmação; a exclusão **não passa pela Lixeira do Windows**. |
+| **✨ Modelo de IA do áudio** | **Mesmo modelo da aba Geral** (padrão) ou um modelo só para áudio (Gemini 2.5 Flash ou 3.5 Flash-Lite). Áudio só funciona com Gemini; se a cota do modelo acabar, o outro assume. |
+| **📝 Prompt do áudio** | Padrão do sistema (ligações) ou **personalizado**, independente do prompt dos chats. Ao escolher "Personalizado" o editor já vem com o prompt padrão para você ajustar; **🔄 Restaurar Padrão** volta ao original. |
+
+Clique em **💾 Salvar configurações de áudio**. A página de áudios, se estiver aberta, passa a usar as mudanças sem recarregar. Essas opções **não alteram os resumos de chat**, e as abas Geral e Prompts continuam valendo só para o chat (exceto o modelo, que o áudio pode herdar).
+
+### Abrir
+
+No popup, clique em **🎙️ Áudios**. A página abre em uma aba do Chrome e mostra a pasta e um resumo da configuração.
+
+### Resumir
+
+- A lista mostra os áudios **pendentes** da pasta (os que ainda não têm `[RESUMIDO]` no início do nome), do mais recente para o mais antigo. O filtro **Pendentes de** limita o período (padrão: últimos 7 dias).
+- **🔄 Atualizar lista** procura áudios novos na pasta e tira da lista os que já foram resumidos. A página também atualiza sozinha quando você volta para a aba, e mostra o horário da última leitura.
+- Use **Resumir** em uma linha, marque várias linhas e clique em **Resumir selecionados**, ou use **Resumir todos**. Os resumos são feitos **um de cada vez**; a página precisa ficar aberta até terminar. **Parar após este** interrompe a fila.
+- Acima de **15 resumos** a página pede confirmação.
+- Também dá para **arrastar áudios** (de qualquer pasta) para a área pontilhada ou clicar nela para selecionar.
+- Cada resumo aparece na parte de baixo com o botão **📋 Copiar com formatação** (negrito, como nos chats). Todos também vão para a aba **📜 Histórico** do popup (20 itens, junto com os resumos de chat). **🧹 Limpar lista** tira os cartões da tela; os resumos continuam no `.txt` e no Histórico.
+
+### Mesmo cliente no mesmo dia
+
+Com **Unificar ligações do mesmo cliente** ligado, ligações **pendentes** com o **mesmo telefone no mesmo dia** viram uma linha e geram **um único resumo**, em ordem cronológica. Ligações já marcadas como `[RESUMIDO]` não entram.
+
+### O que acontece com os arquivos
+
+Para cada resumo gerado:
+
+| Resultado | Onde |
+|---|---|
+| Resumo em `.txt` (mesmo nome do áudio; unificados: nome do 1º áudio + `_unificado`) | `Pasta\AAAA-MM-DD\` |
+| Cópia do áudio | `Pasta\AAAA-MM-DD\` (se **Copiar o áudio** estiver ligado) |
+| Original | Renomeado com `[RESUMIDO] ` no início, ou apagado se **Apagar o áudio original** estiver ligado |
+
+- **🗑️ Apagar áudios já resumidos:** apaga os originais marcados `[RESUMIDO]`. O botão informa quantos têm cópia conferida na pasta do dia.
+- Com a cópia desligada e **Apagar original** ligado, só o `.txt` fica salvo; as configurações pedem confirmação porque o áudio é perdido.
+- A cópia só é considerada boa depois de conferir o tamanho; o original nunca é apagado antes disso.
+
+### Limites e observações
+
+- Formatos: mp3, wav, aac, ogg, flac, aiff. Tamanho máximo padrão: 100 MB por arquivo (`AUDIO_MAX_MB`); até 10 áudios por resumo unificado.
+- O **telefone** do cliente fica só no seu computador (nome do arquivo e `.txt`); ele **não é enviado** ao servidor nem ao Gemini. O **áudio**, porém, é enviado ao Google para ser transcrito.
+- O resumo cobre **somente o que foi dito na ligação**. Ações feitas fora dela (acesso remoto, atualizações, testes) não entram: revise e complemente antes de documentar.
+- Se a cota diária do modelo escolhido acabar, o outro Gemini assume. Se for o limite por minuto, a página espera e tenta de novo sozinha (até 3 vezes). Se os dois modelos esgotarem, a fila para.
+- Cada resumo de áudio conta como 1 requisição no contador do modelo que o gerou.
 
 ---
 
@@ -224,6 +287,10 @@ Editor de prompt personalizado com contador de caracteres.
 
 <p align="left"> <img src="docs/images/configuracao/prompt-extensao.png" width="500"> </p>
 
+### Aba Áudio
+
+Configurações do resumo de ligações (pasta, unificar, copiar, apagar, modelo e prompt do áudio). Veja [Resumo de Ligações](#️-resumo-de-ligações-áudio).
+
 ### Aba Avançado
 
 | Opção | Descrição |
@@ -264,7 +331,7 @@ Com a opção **Colar Automaticamente** ativada, o resumo — incluindo eventuai
 
 ### Histórico como backup
 
-O histórico funciona como backup automático. Mesmo que você feche o ticket no Movidesk, o resumo continua disponível nos últimos 10 itens do histórico.
+O histórico funciona como backup automático. Mesmo que você feche o ticket no Movidesk, o resumo continua disponível nos últimos 20 itens do histórico.
 
 ---
 

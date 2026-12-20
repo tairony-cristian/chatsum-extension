@@ -3,12 +3,16 @@ ChatSum API - Servidor de Resumos de Atendimento
 FastAPI backend para geração de resumos usando IA
 """
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from datetime import datetime
 import logging
-from typing import Optional
+from typing import List, Optional
+from pathlib import Path
+import json
+import shutil
+import tempfile
 import sys
 import os
 import re
@@ -31,6 +35,11 @@ from services.ai_service import (
     ProviderNotConfiguredError,
 )
 from services.sanitizer import DataSanitizer
+from services.audio_service import (
+    EntradaAudio,
+    GerenciadorAudio,
+    mime_da_extensao,
+)
 from prompts.prompt_manager import PromptManager
 
 def filtrar_por_tecnico(texto: str, ultimo_tecnico: str, todos_tecnicos: list[str]) -> str:
@@ -65,7 +74,7 @@ def filtrar_por_tecnico(texto: str, ultimo_tecnico: str, todos_tecnicos: list[st
 # CONFIGURAÇÃO DE ENCODING (Windows Fix)
 # ============================================
 
-if sys.platform == 'win32':
+if sys.platform == 'win32' and 'pytest' not in sys.modules:  # trocar stdout quebra a captura do pytest
     os.environ['PYTHONIOENCODING'] = 'utf-8'
     import io
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', line_buffering=True)
@@ -97,6 +106,10 @@ try:
 except Exception as e:
     logger.critical(f"❌ Falha crítica ao inicializar IA: {e}")
     raise
+
+# Resumo de ligações gravadas (processamento em segundo plano)
+audio_manager = GerenciadorAudio(ai_service)
+MODELOS_GEMINI_PERMITIDOS = ("gemini-2.5-flash", "gemini-3.5-flash-lite")
 
 # Cache do último resumo gerado
 ultimo_resumo_cache: Optional[dict] = None
@@ -330,6 +343,108 @@ async def gerar_resumo(request: ResumoRequest):
             status_code=500,
             detail=f"Erro interno ao processar resumo: {str(e)}"
         )
+
+
+@app.post("/resumidor/audio", status_code=202)
+async def criar_resumo_audio(
+    arquivos: List[UploadFile] = File(...),
+    ligacoes: str = Form("[]"),
+    ultimoTecnico: str = Form(""),
+    geminiModel: str = Form("gemini-2.5-flash"),
+    promptCustom: str = Form(""),
+):
+    """
+    Inicia o resumo de uma ou mais ligações gravadas (mesmo cliente, ordem cronológica).
+
+    - arquivos:      áudios (mp3, wav, aac, ogg, flac, aiff)
+    - ligacoes:      JSON [{"hora": "08:13", "direcao": "incoming|outgoing"}], na ordem dos arquivos.
+                     O telefone do cliente NÃO é enviado.
+    - ultimoTecnico: nome do técnico (primeira pessoa no resumo)
+    - geminiModel:   modelo preferido (o outro Gemini entra como fallback)
+    - promptCustom:  prompt personalizado do áudio (opcional; substitui templates/audio.txt).
+                     Não afeta o prompt dos resumos de chat.
+
+    Responde 202 com {"jobId"}; consulte GET /resumidor/audio/{jobId}.
+    """
+    if not settings.GEMINI_API_KEY:
+        raise HTTPException(status_code=400, detail="Resumo de áudio requer GEMINI_API_KEY configurada no servidor.")
+    if geminiModel not in MODELOS_GEMINI_PERMITIDOS:
+        raise HTTPException(status_code=400, detail=f"Modelo inválido. Use: {', '.join(MODELOS_GEMINI_PERMITIDOS)}")
+    if promptCustom.strip():
+        valido, erro = PromptManager.validate_custom_prompt(promptCustom)
+        if not valido:
+            raise HTTPException(status_code=400, detail=f"Prompt do áudio inválido: {erro}")
+    if not arquivos:
+        raise HTTPException(status_code=400, detail="Nenhum áudio enviado.")
+    if len(arquivos) > settings.AUDIO_MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"Máximo de {settings.AUDIO_MAX_FILES} áudios por resumo.")
+
+    try:
+        meta = json.loads(ligacoes)
+        if not isinstance(meta, list):
+            meta = []
+    except ValueError:
+        meta = []
+
+    pasta = Path(tempfile.mkdtemp(prefix="chatsum-audio-"))
+    entradas: List[EntradaAudio] = []
+    limite = settings.AUDIO_MAX_MB * 1024 * 1024
+    try:
+        for i, arq in enumerate(arquivos):
+            nome = arq.filename or ""
+            mime = mime_da_extensao(nome)
+            if not mime:
+                raise HTTPException(status_code=400, detail=f"Formato de áudio não suportado: {Path(nome).suffix or nome}")
+
+            # Nome do arquivo no disco é gerado aqui: o nome enviado pelo cliente nunca vira caminho
+            destino = pasta / f"audio{i}{Path(nome).suffix.lower()}"
+            tamanho = 0
+            with open(destino, "wb") as saida:
+                while True:
+                    bloco = await arq.read(1024 * 1024)
+                    if not bloco:
+                        break
+                    tamanho += len(bloco)
+                    if tamanho > limite:
+                        raise HTTPException(status_code=413, detail=f"Áudio acima do limite de {settings.AUDIO_MAX_MB} MB.")
+                    saida.write(bloco)
+            if tamanho == 0:
+                raise HTTPException(status_code=400, detail="Arquivo de áudio vazio.")
+
+            m = meta[i] if i < len(meta) and isinstance(meta[i], dict) else {}
+            hora = str(m.get("hora", ""))
+            direcao = str(m.get("direcao", ""))
+            entradas.append(EntradaAudio(
+                caminho=destino,
+                mime=mime,
+                tamanho=tamanho,
+                hora=hora if re.fullmatch(r"\d{2}:\d{2}", hora) else "",
+                direcao=direcao if direcao in ("incoming", "outgoing") else "",
+            ))
+    except Exception:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
+
+    job_id = audio_manager.criar(
+        entradas, pasta, ultimoTecnico.strip()[:100], geminiModel, promptCustom.strip() or None
+    )
+    logger.info(f"🎙️ Resumo de áudio iniciado: {len(entradas)} arquivo(s) | modelo preferido: {geminiModel}")
+    return {"jobId": job_id, "arquivos": len(entradas)}
+
+
+@app.get("/resumidor/prompt-audio", response_model=dict)
+async def obter_prompt_audio():
+    """Prompt padrão do resumo de ligações (para restaurar/editar na aba Áudio das configurações)."""
+    return {"prompt": PromptManager.get_prompt_audio(), "tipo": "audio", "timestamp": datetime.now().isoformat()}
+
+
+@app.get("/resumidor/audio/{job_id}")
+async def consultar_resumo_audio(job_id: str):
+    """Andamento do resumo de áudio: status = processing | done | error."""
+    job = audio_manager.obter(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Trabalho de áudio não encontrado (expirou ou o servidor reiniciou).")
+    return job.para_dict()
 
 
 @app.get(
