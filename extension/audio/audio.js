@@ -45,6 +45,11 @@
     geminiModel: 'gemini-3.5-flash', // modelo efetivo do áudio (ver modeloEfetivo)
     modeloOrigem: 'geral',
     promptCustom: '', // prompt personalizado do áudio ('' = usa o padrão do servidor)
+    callLog: [], // histórico de chamadas do MicroSIP (só na memória desta página)
+    guarda: {}, // nomes de empresa já identificados (chrome.storage.local → audioEmpresas, 90 dias)
+    historicoHandle: null,
+    historicoStatus: 'nenhum',
+    historicoErro: '',
     ocultos: 0,
     ultimaLeitura: 0, // quando a pasta foi lida pela última vez (0 = nunca)
     executando: false,
@@ -89,7 +94,100 @@
   // ─────────────────────────────────────────────
 
   const PASTA = window.PastaGravacoes;
+  const CL = window.CallLog;
   const temPermissao = (handle) => PASTA.temPermissao(handle);
+
+  // ─────────────────────────────────────────────
+  // Empresa do cliente (histórico de chamadas do MicroSIP, escolhido em Configurações → Áudio)
+  // O nome fica só neste computador: não vai para o servidor nem para a IA.
+  // ─────────────────────────────────────────────
+
+  function mostrarStatusHistorico(texto, pedirPermissao = false) {
+    $('historicoStatus').textContent = texto;
+    $('btnPermitirHistorico').hidden = !pedirPermissao;
+  }
+
+  /** Lê o call_log.db (se configurado e liberado). Nunca interrompe o resto da página. */
+  async function lerHistoricoMicrosip() {
+    let handle = null;
+    try {
+      handle = await PASTA.lerHistorico();
+    } catch (_) {
+      /* sem arquivo guardado */
+    }
+    estado.historicoHandle = handle;
+    estado.callLog = [];
+    estado.historicoStatus = 'nenhum';
+    if (!handle) return;
+    try {
+      if (!(await PASTA.temPermissaoLeitura(handle))) {
+        estado.historicoStatus = 'permissao';
+        return;
+      }
+      const file = await handle.getFile();
+      estado.callLog = CL.lerCallLog(await file.arrayBuffer());
+      estado.historicoStatus = 'ok';
+    } catch (e) {
+      estado.historicoStatus = 'erro';
+      estado.historicoErro = e.message;
+    }
+  }
+
+  async function carregarGuardaEmpresas() {
+    try {
+      const d = await chrome.storage.local.get('audioEmpresas');
+      estado.guarda = d.audioEmpresas && typeof d.audioEmpresas === 'object' ? d.audioEmpresas : {};
+    } catch (_) {
+      estado.guarda = {};
+    }
+  }
+
+  /** Preenche a empresa dos áudios (guarda de 90 dias e histórico do MicroSIP) e atualiza o aviso da tela. */
+  async function aplicarEmpresasAosItens() {
+    const itens = [...estado.pendentes, ...estado.externos];
+    try {
+      const r = CL.aplicarEmpresas(itens, { entradas: estado.callLog, guarda: estado.guarda });
+      estado.guarda = r.guarda;
+      if (r.alterada) await chrome.storage.local.set({ audioEmpresas: r.guarda });
+    } catch (e) {
+      console.warn('[Audio] Não foi possível identificar as empresas:', e);
+    }
+
+    const comTel = itens.filter((i) => i.telefone).length;
+    const com = itens.filter((i) => i.empresa).length;
+    const h = estado.historicoStatus;
+    if (h === 'nenhum') {
+      mostrarStatusHistorico('📞 Empresa do cliente: não configurada (opcional). Escolha o histórico do MicroSIP em Configurações → Áudio.');
+    } else if (h === 'permissao') {
+      mostrarStatusHistorico('📞 Histórico do MicroSIP: o navegador pede permissão de novo para ler o arquivo.', true);
+    } else if (h === 'erro') {
+      mostrarStatusHistorico(`📞 Histórico do MicroSIP: não foi possível ler (${estado.historicoErro}). A lista segue só com o telefone.`);
+    } else {
+      mostrarStatusHistorico(
+        `📞 Histórico do MicroSIP lido (${estado.callLog.length} chamadas). Empresa identificada em ${com} de ${comTel} ligação(ões) listada(s); ` +
+          'ligações feitas e as mais antigas que o histórico ficam só com o telefone.'
+      );
+    }
+  }
+
+  async function atualizarEmpresas() {
+    await lerHistoricoMicrosip();
+    await aplicarEmpresasAosItens();
+  }
+
+  async function permitirHistorico() {
+    try {
+      if (await PASTA.pedirPermissaoLeitura(estado.historicoHandle)) {
+        await atualizarEmpresas();
+        recalcularGrupos();
+        render();
+      } else {
+        mostrar('aviso', 'Sem permissão para ler o histórico do MicroSIP. As ligações seguem só com o telefone.');
+      }
+    } catch (e) {
+      mostrar('erro', `Não foi possível pedir permissão: ${e.message}`);
+    }
+  }
 
   async function restaurarPasta() {
     let handle = null;
@@ -211,6 +309,7 @@
         novos = primeiraLeitura ? 0 : pendentes.filter((p) => !antes.has(p.nome)).length;
         estado.pendentes = pendentes;
         estado.marcados = marcados;
+        await atualizarEmpresas();
         estado.ultimaLeitura = Date.now();
         $('ultimaAtualizacao').textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR')}`;
       } catch (e) {
@@ -269,6 +368,13 @@
     if (avisos.length) mostrar('aviso', avisos.join(' '));
     recalcularGrupos();
     render();
+    // Empresa dos áudios arrastados (usa o histórico já lido e a guarda de nomes)
+    aplicarEmpresasAosItens().then(() => {
+      if (!estado.executando) {
+        recalcularGrupos();
+        render();
+      }
+    });
   }
 
   // ─────────────────────────────────────────────
@@ -326,7 +432,21 @@
 
     const externo = g.itens.some((i) => i.externo);
     const tel = g.telefone ? AC.formatarTelefone(g.telefone) : '—';
-    const tdTel = celula(externo ? `${tel} (arrastado)` : tel);
+    const telTexto = externo ? `${tel} (arrastado)` : tel;
+    let tdTel;
+    if (g.empresa) {
+      // Empresa (do histórico do MicroSIP) em destaque; o telefone continua visível abaixo
+      tdTel = document.createElement('td');
+      const nome = document.createElement('strong');
+      nome.className = 'empresa';
+      nome.textContent = g.empresa;
+      const fone = document.createElement('div');
+      fone.className = 'muted pequeno';
+      fone.textContent = telTexto;
+      tdTel.append(nome, fone);
+    } else {
+      tdTel = celula(telTexto);
+    }
     const tdDir = celula(g.itens.map((i) => `${iconeDirecao(i.direcao)} ${AC.rotuloDirecao(i.direcao)}`).join(' · '));
     const tdTam = celula(formatarTamanho(g.tamanho), 'dir');
 
@@ -642,8 +762,9 @@
     const linhas = [`${ok} resumo(s) gerado(s)${falhas ? `, ${falhas} com problema` : ''}.`];
     if (cotaEsgotada) linhas.push('A fila parou: a cota diária do Gemini acabou em todos os modelos.');
     else if (restantes > 0) linhas.push(`${restantes} ficou(aram) sem processar.`);
-    mostrar(falhas || cotaEsgotada ? 'aviso' : 'ok', linhas.join('\n'));
+    // A lista é relida antes do aviso final: quando ele aparece, a tela já está atualizada
     await atualizarLista('silencioso');
+    mostrar(falhas || cotaEsgotada ? 'aviso' : 'ok', linhas.join('\n'));
   }
 
   // ─────────────────────────────────────────────
@@ -697,7 +818,8 @@
     const titulo = document.createElement('span');
     titulo.className = 'titulo';
     const tel = g.telefone ? ` · ${AC.formatarTelefone(g.telefone)}` : '';
-    titulo.textContent = `${AC.formatarDataBR(g.data)} · ${g.itens.map((i) => i.hora).join(', ')}${tel}`;
+    const empresa = g.empresa ? ` · ${g.empresa}` : '';
+    titulo.textContent = `${AC.formatarDataBR(g.data)} · ${g.itens.map((i) => i.hora).join(', ')}${tel}${empresa}`;
     const modelo = document.createElement('span');
     modelo.className = 'muted pequeno';
     const usado = NOMES_MODELOS[r.modelo] || r.modelo || '';
@@ -849,7 +971,15 @@
         }
       }
       if ('audioPastaAtualizadaEm' in mudancas && !estado.executando) await restaurarPasta();
+      // Histórico do MicroSIP escolhido/removido (ou nomes guardados apagados) em Configurações → Áudio
+      if ('audioHistoricoAtualizadoEm' in mudancas && !estado.executando) {
+        await carregarGuardaEmpresas();
+        await atualizarEmpresas();
+        recalcularGrupos();
+        render();
+      }
     });
+    $('btnPermitirHistorico').addEventListener('click', permitirHistorico);
     $('btnAtualizar').addEventListener('click', () => atualizarLista('manual'));
     window.addEventListener('focus', atualizarAoVoltar);
     document.addEventListener('visibilitychange', () => {
@@ -923,7 +1053,9 @@
 
     render();
     await atualizarContador();
+    await carregarGuardaEmpresas();
     await restaurarPasta();
+    if (!estado.raiz) await atualizarEmpresas(); // sem pasta liberada: só o aviso do histórico (e áudios arrastados)
   }
 
   iniciar().catch((e) => mostrar('erro', `Erro ao iniciar a página: ${e.message}`));

@@ -434,3 +434,27 @@ def test_3_5_flash_usa_thinking_minimal():
     from services.ai_service import _thinking_config
     assert _thinking_config("gemini-3.5-flash") == {"thinkingLevel": "minimal"}
     assert _thinking_config("gemini-2.5-flash") == {"thinkingBudget": 0}
+
+
+# ─────────────────────────────────────────────
+# Empresa do cliente: só o que foi dito na ligação
+# ─────────────────────────────────────────────
+
+def test_prompt_do_audio_pede_a_empresa_so_quando_dita(gemini_ok):
+    r = client.get("/resumidor/prompt-audio")
+    assert r.status_code == 200
+    prompt = r.json()["prompt"]
+    assert "Empresa: **NOME**" in prompt
+    assert "Nunca invente nem deduza o nome da empresa" in prompt
+    # nomes de pessoas continuam proibidos
+    assert "Não cite nomes de pessoas" in prompt
+    # a regra antiga (empresas só se essenciais) não existe mais
+    assert "só se forem essenciais" not in prompt
+
+
+def test_nome_da_empresa_do_microsip_nao_chega_ao_servidor(gemini_ok):
+    """A extensão envia só áudio, horário e direção: o servidor nem tem campo para a empresa."""
+    r = _enviar(ligacoes='[{"hora": "08:13", "direcao": "incoming", "empresa": "LOJA SECRETA"}]')
+    assert r.status_code == 202
+    _aguardar(r.json()["jobId"])
+    assert "LOJA SECRETA" not in gemini_ok[0]["prompt"]

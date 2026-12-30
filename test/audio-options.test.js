@@ -10,7 +10,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Pasta, bancoFalso } = require('./fake-fs.js');
+const { Pasta, ArquivoSolto, bancoFalso } = require('./fake-fs.js');
 
 const { JSDOM, VirtualConsole } = require(process.env.JSDOM_DIR || 'jsdom');
 
@@ -18,6 +18,8 @@ const EXT = path.join(__dirname, '..', 'extension');
 const HTML = fs.readFileSync(path.join(EXT, 'options', 'options.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '');
 const OPTIONS_JS = fs.readFileSync(path.join(EXT, 'options', 'options.js'), 'utf8').replace(/^import .*$/m, ''); // ESTADOS não é usado
 const PASTA_JS = fs.readFileSync(path.join(EXT, 'audio', 'pasta.js'), 'utf8');
+const CALLLOG_JS = fs.readFileSync(path.join(EXT, 'audio', 'call-log.js'), 'utf8');
+const CALL_LOG_DB = fs.readFileSync(path.join(__dirname, 'fixtures', 'call_log_exemplo.db'));
 const AUDIO_OPTIONS_JS = fs.readFileSync(path.join(EXT, 'options', 'audio-options.js'), 'utf8');
 
 let aprovados = 0;
@@ -46,7 +48,7 @@ const PROMPT_PADRAO_AUDIO = 'PROMPT PADRÃO DO ÁUDIO com {ultimo_tecnico}. '.re
  * Abre options.html como no Chrome: os scripts comuns (pasta.js e audio-options.js) rodam logo,
  * e o options.js (módulo) roda depois, com sua própria inicialização assíncrona.
  */
-async function abrir({ storage = {}, hash = '', handle = null, confirmacoes = [], semSeletorDePasta = false, servidorOffline = false } = {}) {
+async function abrir({ storage = {}, hash = '', handle = null, confirmacoes = [], semSeletorDePasta = false, servidorOffline = false, historico = null, arquivoEscolhido = null } = {}) {
   const url = `chrome-extension://abc/options/options.html${hash}`;
   const dom = new JSDOM(HTML, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: new VirtualConsole() });
   const w = dom.window;
@@ -70,6 +72,9 @@ async function abrir({ storage = {}, hash = '', handle = null, confirmacoes = []
         async clear() {
           Object.keys(dados).forEach((k) => delete dados[k]);
         },
+        async remove(k) {
+          (Array.isArray(k) ? k : [k]).forEach((x) => delete dados[x]);
+        },
       },
     },
     tabs: { async query() { return []; }, sendMessage: async () => {} },
@@ -86,18 +91,24 @@ async function abrir({ storage = {}, hash = '', handle = null, confirmacoes = []
     if (u.endsWith('/resumidor/prompt-default')) return { ok: true, json: async () => ({ prompt: 'PROMPT PADRÃO DO CHAT '.repeat(5) }) };
     throw new Error('rota inesperada ' + u);
   };
-  w.indexedDB = bancoFalso(handle);
+  w.indexedDB = bancoFalso(handle, historico);
   if (!semSeletorDePasta) w.showDirectoryPicker = async () => handle;
+  // Seletor de arquivo: devolve o arquivo combinado no teste (ou simula o usuário cancelando)
+  w.showOpenFilePicker = async () => {
+    if (!arquivoEscolhido) throw Object.assign(new Error('cancelado'), { name: 'AbortError' });
+    return [arquivoEscolhido];
+  };
   const erros = [];
   w.addEventListener('error', (e) => erros.push(e.message));
 
+  w.eval(CALLLOG_JS);
   w.eval(PASTA_JS);
   w.eval(AUDIO_OPTIONS_JS); // antes do options.js, como no navegador
   w.eval(OPTIONS_JS);
   const $ = (id) => w.document.getElementById(id);
   await esperar(() => $('audPromptCount').textContent !== '' && $('audModeloInfo').textContent !== '');
   await pausa(30); // deixa o options.js terminar a inicialização
-  return { w, $, dados, chavesGravadas, cliques, erros };
+  return { w, $, dados, chavesGravadas, cliques, erros, banco: w.indexedDB };
 }
 
 const CHAT_PADRAO = {
@@ -241,6 +252,97 @@ const CHAT_PADRAO = {
   await teste('aba Áudio: o seletor lista o 3.5 Flash primeiro', async () => {
     const p = await abrir({});
     assert.equal(p.$('audModelo').options[0].value, 'gemini-3.5-flash');
+  });
+
+  // ── histórico do MicroSIP (empresa do cliente) ──
+  const logOk = () => new ArquivoSolto('call_log.db', CALL_LOG_DB);
+
+  await teste('histórico do MicroSIP: sem arquivo, a seção mostra "nenhum arquivo" e só o essencial', async () => {
+    const p = await abrir({});
+    assert.equal(p.$('audHistoricoStatus').textContent, 'nenhum arquivo configurado');
+    assert.equal(p.$('audBtnRemoverHistorico').style.display, 'none');
+    assert.equal(p.$('audBtnPermitirHistorico').style.display, 'none');
+  });
+
+  await teste('histórico do MicroSIP: avisa o prazo de 90 dias e o limite de ~1.000 chamadas do MicroSIP', async () => {
+    const p = await abrir({});
+    const grupo = p.$('audBtnEscolherHistorico').closest('.setting-group').textContent;
+    assert.match(grupo, /90 dias/);
+    assert.match(grupo, /1\.000 chamadas/);
+    assert.match(grupo, /não é enviado ao servidor nem à IA/);
+  });
+
+  await teste('histórico do MicroSIP: escolher arquivo válido guarda, avisa a página de áudios e mostra o período', async () => {
+    const p = await abrir({ arquivoEscolhido: logOk() });
+    p.$('audBtnEscolherHistorico').click();
+    await esperar(() => /404 chamadas/.test(p.$('audHistoricoStatus').textContent));
+    assert.ok(p.banco.store.has('historico-microsip'));
+    assert.ok(p.dados.audioHistoricoAtualizadoEm > 0);
+    assert.equal(p.$('audBtnRemoverHistorico').style.display, '');
+    assert.deepEqual([...p.chavesGravadas], ['audioHistoricoAtualizadoEm']);
+  });
+
+  await teste('histórico do MicroSIP: arquivo que não é o call_log.db não é guardado', async () => {
+    const ruim = new ArquivoSolto('outro.db', Buffer.from('isto não é um banco de dados '.repeat(20)));
+    const p = await abrir({ arquivoEscolhido: ruim });
+    p.$('audBtnEscolherHistorico').click();
+    await esperar(() => /não serve/.test(p.$('toast').textContent));
+    assert.ok(!p.banco.store.has('historico-microsip'));
+    assert.equal(p.$('audHistoricoStatus').textContent, 'nenhum arquivo configurado');
+  });
+
+  await teste('histórico do MicroSIP: cancelar o seletor não muda nada', async () => {
+    const p = await abrir({ arquivoEscolhido: null });
+    p.$('audBtnEscolherHistorico').click();
+    await pausa(60);
+    assert.ok(!p.banco.store.has('historico-microsip'));
+    assert.equal(p.chavesGravadas.size, 0);
+  });
+
+  await teste('histórico do MicroSIP: já configurado mostra o status; sem permissão aparece o botão', async () => {
+    const arq = logOk();
+    const p = await abrir({ historico: arq });
+    await esperar(() => /call_log\.db: 404 chamadas/.test(p.$('audHistoricoStatus').textContent));
+    const sem = logOk();
+    sem.permissao = 'prompt';
+    const q = await abrir({ historico: sem });
+    await esperar(() => /pede permissão/.test(q.$('audHistoricoStatus').textContent));
+    assert.match(q.$('audHistoricoStatus').textContent, /pede permissão/);
+    assert.equal(q.$('audBtnPermitirHistorico').style.display, '');
+    q.$('audBtnPermitirHistorico').click();
+    await esperar(() => /404 chamadas/.test(q.$('audHistoricoStatus').textContent));
+  });
+
+  await teste('histórico do MicroSIP: deixar de usar confirma e só esquece o arquivo', async () => {
+    const arq = logOk();
+    const p = await abrir({ historico: arq, confirmacoes: [false] });
+    await esperar(() => /404 chamadas/.test(p.$('audHistoricoStatus').textContent));
+    p.$('audBtnRemoverHistorico').click();
+    await pausa(40);
+    assert.ok(p.banco.store.has('historico-microsip'), 'recusou: continua configurado');
+    p.cliques.confirm.length = 0;
+    const q = await abrir({ historico: arq });
+    await esperar(() => /404 chamadas/.test(q.$('audHistoricoStatus').textContent));
+    q.$('audBtnRemoverHistorico').click();
+    await esperar(() => q.$('audHistoricoStatus').textContent === 'nenhum arquivo configurado');
+    assert.match(q.cliques.confirm[0], /não será apagado/);
+    assert.ok(!q.banco.store.has('historico-microsip'));
+  });
+
+  await teste('histórico do MicroSIP: apagar nomes guardados confirma, remove só audioEmpresas e avisa a página', async () => {
+    const p = await abrir({ storage: { ...CHAT_PADRAO, audioEmpresas: { '20270101100000|31900000001': 'A', '20270101110000|31900000002': 'B' } } });
+    p.$('audBtnLimparEmpresas').click();
+    await esperar(() => !('audioEmpresas' in p.dados));
+    assert.match(p.cliques.confirm[0], /2 nome\(s\)/);
+    assert.ok(p.dados.audioHistoricoAtualizadoEm > 0);
+    for (const [k, v] of Object.entries(CHAT_PADRAO)) assert.deepEqual(p.dados[k], v, `a chave do chat "${k}" foi alterada`);
+  });
+
+  await teste('histórico do MicroSIP: sem nomes guardados não pergunta nada', async () => {
+    const p = await abrir({});
+    p.$('audBtnLimparEmpresas').click();
+    await pausa(60);
+    assert.equal(p.cliques.confirm.length, 0);
   });
 
   await teste('aba Áudio: apagar original pede confirmação e recusar desfaz', async () => {

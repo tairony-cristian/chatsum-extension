@@ -334,6 +334,33 @@
           </div>
         </div>
 
+        <!-- Histórico do MicroSIP (empresa do cliente) -->
+        <div class="setting-group">
+          <label class="setting-label">
+            <span class="label-text">📞 Empresa do cliente (histórico do MicroSIP)</span>
+            <span class="label-description">
+              Opcional. Escolha o arquivo <code>call_log.db</code> do MicroSIP (normalmente em
+              <code>%APPDATA%\MicroSIP\call_log.db</code>; cole esse caminho no campo "Nome do arquivo" da janela).
+              Nas ligações <b>recebidas</b>, a empresa que o MicroSIP mostrou na chamada aparece na lista, no resumo, no histórico
+              e no nome da cópia do áudio e do .txt. Ligações feitas, ou sem registro no histórico, continuam só com o telefone.
+              O arquivo é só lido (nunca alterado) e o nome da empresa não é enviado ao servidor nem à IA.
+            </span>
+          </label>
+          <div id="audHistoricoStatus" class="provider-info">nenhum arquivo configurado</div>
+          <div class="prompt-actions">
+            <button id="audBtnEscolherHistorico" class="btn-secondary">📞 Escolher call_log.db…</button>
+            <button id="audBtnPermitirHistorico" class="btn-secondary" style="display: none;">🔓 Permitir leitura</button>
+            <button id="audBtnRemoverHistorico" class="btn-secondary" style="display: none;">✖ Deixar de usar</button>
+            <button id="audBtnLimparEmpresas" class="btn-secondary">🧹 Apagar nomes guardados</button>
+          </div>
+          <small style="display: block; margin-top: 4px; color: #888;">
+            ⏳ O MicroSIP guarda só as últimas ~1.000 chamadas (em um uso como o atual, cerca de 3 semanas) e apaga as mais antigas.
+            Por isso a extensão guarda neste computador (no navegador) o nome da empresa de cada ligação já identificada,
+            <b>por 90 dias</b> (telefone, data/hora e nome). Depois disso, o registro é apagado sozinho.
+            Abra a página de áudios pelo menos uma vez a cada poucas semanas para não perder nomes de ligações novas.
+          </small>
+        </div>
+
         <!-- Unificar -->
         <div class="setting-group">
           <label class="setting-checkbox">
@@ -524,6 +551,7 @@
   </div>
 
   <script src="options.js" type="module"></script>
+  <script src="../audio/call-log.js"></script>
   <script src="../audio/pasta.js"></script>
   <script src="audio-options.js"></script>
 </body>

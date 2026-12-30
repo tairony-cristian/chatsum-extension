@@ -129,6 +129,7 @@ Clique em ⚙️ → aba **🎙️ Áudio** (ou em **⚙️ Configurações de �
 | Opção | O que faz |
 |---|---|
 | **📁 Pasta de gravações** | Pasta onde o telefone grava as ligações (escolha uma vez). O Chrome pode pedir um clique em "Permitir acesso" quando for reaberto. |
+| **📞 Empresa do cliente (histórico do MicroSIP)** | Opcional. Escolha o arquivo `call_log.db` do MicroSIP para a empresa aparecer nas ligações recebidas. Veja [Empresa do cliente](#empresa-do-cliente-histórico-do-microsip). |
 | **👥 Unificar ligações do mesmo cliente** | Ligações pendentes, no mesmo dia e com o mesmo telefone, viram um único resumo (padrão: ligado). |
 | **📋 Copiar o áudio para a pasta do dia** | Padrão: ligado. Desligado: só o resumo (`.txt`) vai para a pasta do dia. |
 | **🗑️ Apagar o áudio original depois de resumir** | Padrão: desligado (o original fica com `[RESUMIDO]` no nome). Pede confirmação; a exclusão **não passa pela Lixeira do Windows**. |
@@ -150,6 +151,34 @@ No popup, clique em **🎙️ Áudios**. A página abre em uma aba do Chrome e m
 - Também dá para **arrastar áudios** (de qualquer pasta) para a área pontilhada ou clicar nela para selecionar.
 - Os resumos gerados aparecem **um por vez** na parte de baixo, como na aba Histórico: use **◄ ►** para navegar (o **1 / N** é sempre o último gerado e o ► leva aos mais antigos). Se você estiver lendo um resumo antigo quando chegar outro, a tela continua nele. Cada resumo tem o botão **📋 Copiar com formatação** (negrito, como nos chats). Todos também vão para a aba **📜 Histórico** do popup (20 itens, junto com os resumos de chat). **🧹 Limpar lista** tira os resumos da tela; os resumos continuam no `.txt` e no Histórico.
 
+### Empresa do cliente (histórico do MicroSIP)
+
+O nome do arquivo gravado só traz o telefone (`AAAAMMDD-HHMMSS-TELEFONE-incoming|outgoing-SeuNome.mp3`; o último campo é o nome da **sua** conta no MicroSIP). Para mostrar também a razão social, a extensão lê o **histórico de chamadas do MicroSIP**, o mesmo de onde vem o nome que aparece na janela "Chamada recebida".
+
+**Configurar (uma vez):** ⚙️ → aba **🎙️ Áudio** → **📞 Empresa do cliente** → **Escolher call_log.db…**. O arquivo fica normalmente em `%APPDATA%\MicroSIP\call_log.db`: cole esse caminho no campo "Nome do arquivo" da janela do Windows. O Chrome pode pedir um clique em **Permitir leitura** quando for reaberto.
+
+**O que muda quando a empresa é identificada:**
+
+| Onde | Resultado |
+|---|---|
+| Lista de áudios | Empresa em destaque, com o telefone logo abaixo |
+| Cartão do resumo e `.txt` | A empresa aparece no título e no cabeçalho do `.txt` |
+| Aba 📜 Histórico | O título passa de `📞 Ligação (telefone)` para `📞 EMPRESA · (telefone)` |
+| Cópia do áudio e `.txt` na pasta do dia | `AAAAMMDD-HHMMSS-TELEFONE-incoming-SeuNome - EMPRESA.mp3` (caracteres que o Windows não aceita viram espaço; limite de 60 caracteres) |
+| Original na pasta de gravações | **Não é renomeado** além do `[RESUMIDO]` no início |
+
+**Quando a empresa não é identificada, tudo continua como antes** (só o telefone):
+
+- **Ligações feitas:** o MicroSIP só registra o número, sem nome.
+- **Ligações sem registro no histórico:** o MicroSIP guarda apenas as últimas ~1.000 chamadas e apaga as mais antigas (no uso atual, cerca de 3 semanas).
+- Histórico não configurado, sem permissão de leitura ou arquivo inválido: a página avisa na faixa abaixo da pasta e segue só com o telefone.
+
+> ⏳ **Dados guardados e prazo:** para não perder o nome quando o MicroSIP apagar a chamada antiga, a extensão guarda no navegador deste computador (`chrome.storage.local`, chave `audioEmpresas`) o **telefone, a data/hora da gravação e o nome da empresa** de cada ligação identificada, **por 90 dias**. Passado esse prazo o registro é apagado sozinho. Os nomes são gravados quando a página de áudios é aberta ou atualizada, então **abra a página de áudios pelo menos uma vez a cada poucas semanas** para não perder nomes de ligações novas. Para apagar tudo antes, use **🧹 Apagar nomes guardados** na mesma seção das configurações. O `call_log.db` é só lido, nunca alterado.
+
+**Privacidade:** a empresa fica só neste computador (tela, `.txt`, nome dos arquivos e Histórico do popup). Não é enviada ao servidor nem à IA. Se você compartilhar o `.txt` ou a cópia do áudio, o nome da empresa vai junto no nome do arquivo.
+
+**Empresa dita na ligação:** o prompt padrão do áudio também registra a empresa como primeiro item de **🔴 PROBLEMA RELATADO** (`* Empresa: **NOME**.`), mas **só quando o cliente a diz na ligação**. Se não foi dita, o item não aparece. Nomes de pessoas continuam fora do resumo. Quem usa prompt personalizado do áudio precisa incluir essa regra se quiser o mesmo comportamento.
+
 ### Mesmo cliente no mesmo dia
 
 Com **Unificar ligações do mesmo cliente** ligado, ligações **pendentes** com o **mesmo telefone no mesmo dia** viram uma linha e geram **um único resumo**, em ordem cronológica. Ligações já marcadas como `[RESUMIDO]` não entram.
@@ -160,8 +189,8 @@ Para cada resumo gerado:
 
 | Resultado | Onde |
 |---|---|
-| Resumo em `.txt` (mesmo nome do áudio; unificados: nome do 1º áudio + `_unificado`) | `Pasta\AAAA-MM-DD\` |
-| Cópia do áudio | `Pasta\AAAA-MM-DD\` (se **Copiar o áudio** estiver ligado) |
+| Resumo em `.txt` (mesmo nome do áudio; unificados: nome do 1º áudio + `_unificado`; com a empresa identificada, ` - EMPRESA` antes da extensão) | `Pasta\AAAA-MM-DD\` |
+| Cópia do áudio (com ` - EMPRESA` no nome quando a empresa foi identificada) | `Pasta\AAAA-MM-DD\` (se **Copiar o áudio** estiver ligado) |
 | Original | Renomeado com `[RESUMIDO] ` no início, ou apagado se **Apagar o áudio original** estiver ligado |
 
 - **🗑️ Apagar áudios já resumidos:** apaga os originais marcados `[RESUMIDO]`. O botão informa quantos têm cópia conferida na pasta do dia.
@@ -290,7 +319,7 @@ Editor de prompt personalizado com contador de caracteres.
 
 ### Aba Áudio
 
-Configurações do resumo de ligações (pasta, unificar, copiar, apagar, modelo e prompt do áudio). Veja [Resumo de Ligações](#️-resumo-de-ligações-áudio).
+Configurações do resumo de ligações (pasta, histórico do MicroSIP para a empresa do cliente, unificar, copiar, apagar, modelo e prompt do áudio). Veja [Resumo de Ligações](#️-resumo-de-ligações-áudio).
 
 ### Aba Avançado
 

@@ -2,7 +2,8 @@
  * Aba "Áudio" das configurações.
  *
  * Independente do resto da página de opções: lê e grava SOMENTE chaves do áudio
- * (audioPrefs, audioPromptAtivo, audioPromptPersonalizado, audioPromptPadraoCache, audioPastaAtualizadaEm).
+ * (audioPrefs, audioPromptAtivo, audioPromptPersonalizado, audioPromptPadraoCache, audioPastaAtualizadaEm,
+ * audioHistoricoAtualizadoEm, audioEmpresas).
  * Só LÊ geminiModel (modelo da aba Geral) e dados do servidor; nunca grava nas chaves do chat.
  */
 (function () {
@@ -107,6 +108,118 @@
     }
   }
 
+  // ── histórico do MicroSIP (empresa do cliente) ──
+
+  const CL = window.CallLog;
+  let handleHistorico = null;
+
+  function dataCurta(segundos) {
+    return new Date(segundos * 1000).toLocaleDateString('pt-BR');
+  }
+
+  /** Lê o arquivo e devolve um resumo (nº de chamadas e período). Lança erro se não for o call_log.db. */
+  async function conferirHistorico(h) {
+    const file = await h.getFile();
+    const entradas = CL.lerCallLog(await file.arrayBuffer());
+    const tempos = entradas.map((e) => e.time).filter(Boolean);
+    return {
+      total: entradas.length,
+      de: tempos.length ? dataCurta(Math.min(...tempos)) : '',
+      ate: tempos.length ? dataCurta(Math.max(...tempos)) : '',
+    };
+  }
+
+  async function mostrarHistorico() {
+    // Calcula tudo primeiro e só então atualiza a tela (duas chamadas seguidas não se atropelam)
+    let h = null;
+    try {
+      h = await PASTA.lerHistorico();
+    } catch (_) {
+      h = null;
+    }
+    let texto = 'nenhum arquivo configurado';
+    let pedirPermissao = false;
+    if (h) {
+      try {
+        if (!(await PASTA.temPermissaoLeitura(h))) {
+          texto = `${h.name} (o navegador pede permissão de novo)`;
+          pedirPermissao = true;
+        } else {
+          const r = await conferirHistorico(h);
+          texto = `✅ ${h.name}: ${r.total} chamadas${r.de ? ` (de ${r.de} a ${r.ate})` : ''}`;
+        }
+      } catch (e) {
+        texto = `⚠️ ${h.name}: ${e.message}`;
+      }
+    }
+    handleHistorico = h;
+    $('audHistoricoStatus').textContent = texto;
+    $('audBtnPermitirHistorico').style.display = pedirPermissao ? '' : 'none';
+    $('audBtnRemoverHistorico').style.display = h ? '' : 'none';
+  }
+
+  async function avisarPaginaDeAudios() {
+    await chrome.storage.local.set({ audioHistoricoAtualizadoEm: Date.now() });
+  }
+
+  async function escolherHistorico() {
+    let h;
+    try {
+      h = await PASTA.escolherHistorico();
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      toast(`❌ Não foi possível abrir o seletor de arquivo: ${e.message}`, 'error');
+      return;
+    }
+    try {
+      const r = await conferirHistorico(h);
+      await PASTA.guardarHistorico(h);
+      await avisarPaginaDeAudios();
+      await mostrarHistorico();
+      toast(`✅ Histórico do MicroSIP salvo (${r.total} chamadas)`, 'success');
+    } catch (e) {
+      toast(`❌ Este arquivo não serve: ${e.message}`, 'error');
+    }
+  }
+
+  async function permitirHistorico() {
+    try {
+      if (await PASTA.pedirPermissaoLeitura(handleHistorico)) {
+        await avisarPaginaDeAudios();
+        await mostrarHistorico();
+      } else {
+        toast('⚠️ Leitura do histórico não permitida', 'warning');
+      }
+    } catch (e) {
+      toast(`❌ ${e.message}`, 'error');
+    }
+  }
+
+  async function removerHistorico() {
+    if (!confirm('Deixar de usar o histórico do MicroSIP? O arquivo não será apagado, e os nomes já guardados continuam valendo até vencerem (90 dias).')) return;
+    try {
+      await PASTA.removerHistorico();
+      await avisarPaginaDeAudios();
+      await mostrarHistorico();
+      toast('Histórico do MicroSIP removido', 'success');
+    } catch (e) {
+      toast(`❌ ${e.message}`, 'error');
+    }
+  }
+
+  async function limparEmpresasGuardadas() {
+    const { audioEmpresas } = await chrome.storage.local.get('audioEmpresas');
+    const n = Object.keys(audioEmpresas || {}).length;
+    if (n === 0) {
+      toast('Não há nomes guardados', 'info');
+      return;
+    }
+    if (!confirm(`Apagar os ${n} nome(s) de empresa guardados neste computador?\n\nAs ligações que o histórico do MicroSIP já não tem mais voltarão a aparecer só com o telefone.`)) return;
+    await chrome.storage.local.remove('audioEmpresas');
+    await avisarPaginaDeAudios();
+    toast('✅ Nomes guardados apagados', 'success');
+  }
+
   // ── prompt ───────────────────────────────────
 
   function atualizarContador() {
@@ -193,6 +306,7 @@
     atualizarContador();
     await atualizarInfoModelo();
     await mostrarPasta();
+    if ('showOpenFilePicker' in window) await mostrarHistorico();
   }
 
   async function salvar() {
@@ -276,6 +390,14 @@
     }
     $('audBtnEscolherPasta').addEventListener('click', escolherPasta);
     $('audBtnPermitir').addEventListener('click', permitirAcesso);
+    if (!('showOpenFilePicker' in window)) {
+      $('audBtnEscolherHistorico').disabled = true;
+      $('audHistoricoStatus').textContent = 'Este navegador não permite escolher arquivos. Use o Google Chrome ou o Microsoft Edge atualizado.';
+    }
+    $('audBtnEscolherHistorico').addEventListener('click', escolherHistorico);
+    $('audBtnPermitirHistorico').addEventListener('click', permitirHistorico);
+    $('audBtnRemoverHistorico').addEventListener('click', removerHistorico);
+    $('audBtnLimparEmpresas').addEventListener('click', limparEmpresasGuardadas);
     $('audPromptAtivo').addEventListener('change', aoTrocarPrompt);
     $('audPromptCustom').addEventListener('input', atualizarContador);
     $('audBtnRestaurar').addEventListener('click', restaurarPrompt);

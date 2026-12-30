@@ -87,6 +87,29 @@
     };
   }
 
+  /** Troca caracteres que o Windows não aceita em nomes de arquivo e limita o tamanho. */
+  function nomeSeguroArquivo(texto, max = 60) {
+    return String(texto || '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s.]+|[\s.]+$/g, '')
+      .slice(0, max)
+      .replace(/[\s.]+$/g, '');
+  }
+
+  /** "<nome original> - <EMPRESA>.<ext>"; sem empresa, devolve o nome original. */
+  function comEmpresaNoNome(nome, empresa) {
+    const seguro = nomeSeguroArquivo(empresa);
+    if (!seguro) return nome;
+    const i = nome.lastIndexOf('.');
+    return i <= 0 ? `${nome} - ${seguro}` : `${nome.slice(0, i)} - ${seguro}${nome.slice(i)}`;
+  }
+
+  /** Nome da cópia do áudio na pasta do dia (com a empresa, quando conhecida). O original não é renomeado. */
+  function nomeCopia(item) {
+    return comEmpresaNoNome(item.base, item.empresa);
+  }
+
   function formatarTelefone(tel) {
     if (!tel) return '';
     if (tel.length === 11) return `(${tel.slice(0, 2)}) ${tel.slice(2, 7)}-${tel.slice(7)}`;
@@ -125,6 +148,7 @@
         id: lista.map((i) => i.nome).join('||'),
         data: lista[0].data,
         telefone: lista[0].telefone,
+        empresa: (lista.find((i) => i.empresa) || {}).empresa || '',
         itens: lista,
         tamanho: lista.reduce((s, i) => s + (i.tamanho || 0), 0),
       }))
@@ -142,11 +166,15 @@
   // Texto do resumo
   // ─────────────────────────────────────────────
 
-  /** Nome do .txt: mesmo nome do áudio; para resumo unificado, nome do 1º áudio + "_unificado". */
+  /**
+   * Nome do .txt: mesmo nome do áudio; para resumo unificado, nome do 1º áudio + "_unificado".
+   * Com a empresa conhecida: "<nome> - <EMPRESA>.txt".
+   */
   function nomeTxt(grupo) {
     const primeiro = grupo.itens[0];
     const sufixo = grupo.itens.length > 1 ? '_unificado' : '';
-    return `${semExtensao(primeiro.base)}${sufixo}.txt`;
+    const empresa = nomeSeguroArquivo(grupo.empresa);
+    return `${semExtensao(primeiro.base)}${sufixo}${empresa ? ` - ${empresa}` : ''}.txt`;
   }
 
   function montarTxt(grupo, resumo, modelo) {
@@ -154,6 +182,7 @@
     for (const i of grupo.itens) {
       cab.push(
         `Ligação ${rotuloDirecao(i.direcao)} em ${formatarDataBR(i.data)} às ${i.hora}` +
+          (i.empresa ? ` | Empresa: ${i.empresa}` : '') +
           (i.telefone ? ` | Telefone: ${formatarTelefone(i.telefone)}` : '') +
           ` | Áudio: ${i.base}`
       );
@@ -173,11 +202,13 @@
     const primeiro = grupo.itens[0];
     const tel = grupo.telefone ? formatarTelefone(grupo.telefone) : 'sem telefone';
     const qtd = grupo.itens.length > 1 ? ` (${grupo.itens.length} ligações)` : '';
+    // Com a empresa conhecida (histórico do MicroSIP): "📞 EMPRESA · (telefone)"; sem ela, como sempre foi
+    const titulo = grupo.empresa ? `📞 ${grupo.empresa} · ${tel}${qtd}` : `📞 Ligação ${tel}${qtd}`;
     return {
       tipo: 'ligacao',
       resumoHtml: markdownParaHtml(resumo),
       resumoOriginal: resumo,
-      razaoSocial: `📞 Ligação ${tel}${qtd}`,
+      razaoSocial: titulo,
       numero: '',
       iaUsada: modelo || 'gemini',
       hora: primeiro.hora,
@@ -327,7 +358,7 @@
     for (const item of grupo.itens) {
       if (!opcoes.copiar) continue;
       try {
-        const r = await copiarParaPasta(item.file, dir, item.base);
+        const r = await copiarParaPasta(item.file, dir, nomeCopia(item));
         rel.copias.push(r.nome);
         copiaOk.set(item, true);
       } catch (e) {
@@ -364,8 +395,19 @@
       let temCopia = false;
       const dir = await obterPasta(raiz, item.data, false);
       if (dir) {
-        const copia = await existeArquivo(dir, item.base);
-        temCopia = !!copia && (await copia.getFile()).size === item.tamanho;
+        // A cópia tem o nome original ou "<nome> - <EMPRESA>.<ext>" (empresa conhecida na hora de resumir)
+        const semExt = semExtensao(item.base);
+        const ext = item.base.slice(semExt.length);
+        for await (const [nome, h] of dir.entries()) {
+          if (h.kind !== 'file') continue;
+          const confere =
+            nome === item.base ||
+            (nome.startsWith(`${semExt} - `) && nome.slice(semExt.length + 3).toLowerCase().endsWith(ext.toLowerCase()));
+          if (confere && (await h.getFile()).size === item.tamanho) {
+            temCopia = true;
+            break;
+          }
+        }
       }
       lista.push({ item, temCopia });
     }
@@ -401,6 +443,9 @@
     formatarTelefone,
     formatarDataBR,
     rotuloDirecao,
+    nomeSeguroArquivo,
+    comEmpresaNoNome,
+    nomeCopia,
     agruparItens,
     filtrarPorPeriodo,
     nomeTxt,

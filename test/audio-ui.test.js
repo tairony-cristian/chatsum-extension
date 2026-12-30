@@ -12,7 +12,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Pasta, bancoFalso } = require('./fake-fs.js');
+const { Pasta, ArquivoSolto, bancoFalso } = require('./fake-fs.js');
 
 const { JSDOM } = require(process.env.JSDOM_DIR || 'jsdom');
 
@@ -20,6 +20,8 @@ const RAIZ = path.join(__dirname, '..', 'extension', 'audio');
 const HTML = fs.readFileSync(path.join(RAIZ, 'audio.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '');
 const CORE = fs.readFileSync(path.join(RAIZ, 'audio-core.js'), 'utf8');
 const PASTA_JS = fs.readFileSync(path.join(RAIZ, 'pasta.js'), 'utf8');
+const CALLLOG_JS = fs.readFileSync(path.join(RAIZ, 'call-log.js'), 'utf8');
+const CALL_LOG_DB = fs.readFileSync(path.join(__dirname, 'fixtures', 'call_log_exemplo.db'));
 const UI = fs.readFileSync(path.join(RAIZ, 'audio.js'), 'utf8');
 
 let aprovados = 0;
@@ -88,7 +90,7 @@ async function esperar(cond, ms = 4000) {
   throw new Error('esperar() estourou o tempo');
 }
 
-async function abrir({ raiz, roteiro = [], confirmacoes = [], storage = {}, semHandle = false, tabsAbertas = [] } = {}) {
+async function abrir({ raiz, roteiro = [], confirmacoes = [], storage = {}, semHandle = false, tabsAbertas = [], historico = null } = {}) {
   const dom = new JSDOM(HTML, { runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const servidor = servidorFalso(roteiro);
@@ -112,7 +114,7 @@ async function abrir({ raiz, roteiro = [], confirmacoes = [], storage = {}, semH
     cliques.confirm.push(msg);
     return confirmacoes.length ? confirmacoes.shift() : true;
   };
-  w.indexedDB = bancoFalso(semHandle || !raiz ? null : raiz);
+  w.indexedDB = bancoFalso(semHandle || !raiz ? null : raiz, historico);
   w.showDirectoryPicker = async () => raiz;
   w.ClipboardItem = class {
     constructor(o) {
@@ -164,6 +166,7 @@ async function abrir({ raiz, roteiro = [], confirmacoes = [], storage = {}, semH
   const erros = [];
   w.addEventListener('error', (e) => erros.push(e.message));
   w.eval(CORE);
+  w.eval(CALLLOG_JS);
   w.eval(PASTA_JS);
   w.eval(UI);
 
@@ -173,6 +176,7 @@ async function abrir({ raiz, roteiro = [], confirmacoes = [], storage = {}, semH
     () =>
       $('btnTodos').textContent.includes('(') &&
       $('resumoConfig').textContent !== '' &&
+      $('historicoStatus').textContent !== '' &&
       (!raiz || semHandle || $('pastaStatus').textContent !== 'nenhuma pasta configurada')
   );
   // Simula a página de Configurações gravando no armazenamento
@@ -773,6 +777,148 @@ function raizCom(nomes, comMove = false) {
     assert.equal(p.w.document.querySelectorAll('.resultado').length, 1, 'recusou: o cartão permanece');
   });
 
+
+  // ── empresa do cliente (histórico do MicroSIP) ──
+  // Banco fictício: ligações pares = recebidas com nome de empresa; ímpares = nome é só o número.
+  const BASE_LOG = 1_800_000_000;
+  const dd = (n) => String(n).padStart(2, '0');
+  function gravacaoDoLog(i, dir = 'incoming', desloc = 30) {
+    const d = new Date((BASE_LOG + i * 1000 + desloc) * 1000);
+    const iso = `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}`;
+    return { nome: nomeAudio(`${dd(d.getHours())}${dd(d.getMinutes())}${dd(d.getSeconds())}`, `3190000${String(i).padStart(4, '0')}`, dir, iso), iso };
+  }
+  const logSolto = () => new ArquivoSolto('call_log.db', CALL_LOG_DB);
+  const TODOS = { audioPrefs: { periodo: 0 } }; // as datas do banco fictício ficam fora do filtro de 7 dias
+
+  await teste('empresa: recebida mostra a empresa na lista e mantém o telefone visível', async () => {
+    const g = gravacaoDoLog(10);
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: logSolto(), storage: TODOS });
+    const tel = p.linhas()[0].children[2];
+    assert.equal(tel.querySelector('.empresa').textContent, 'Empresa Ficticia 10');
+    assert.match(tel.textContent, /\(31\) 90000-0010/);
+    assert.match(p.$('historicoStatus').textContent, /Histórico do MicroSIP lido \(404 chamadas\).*1 de 1/);
+    assert.equal(p.erros.length, 0, p.erros.join(';'));
+  });
+
+  await teste('empresa: feita (o histórico só tem o número) fica como antes, só com o telefone', async () => {
+    const g = gravacaoDoLog(11, 'outgoing');
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: logSolto(), storage: TODOS });
+    const tel = p.linhas()[0].children[2];
+    assert.equal(tel.querySelector('.empresa'), null);
+    assert.equal(tel.textContent, '(31) 90000-0011');
+  });
+
+  await teste('empresa: sem histórico configurado a lista é igual à de antes e o aviso é opcional', async () => {
+    const g = gravacaoDoLog(10);
+    const p = await abrir({ raiz: raizCom([g.nome]), storage: TODOS });
+    assert.equal(p.linhas()[0].children[2].textContent, '(31) 90000-0010');
+    assert.match(p.$('historicoStatus').textContent, /não configurada \(opcional\)/);
+    assert.equal(p.$('btnPermitirHistorico').hidden, true);
+  });
+
+  await teste('empresa: resumo grava cópia e .txt com a empresa, o original só ganha [RESUMIDO]', async () => {
+    const g = gravacaoDoLog(10);
+    const raiz = raizCom([g.nome]);
+    const p = await abrir({ raiz, historico: logSolto(), storage: TODOS });
+    await rodarFila(p, 'btnTodos');
+    const dia = raiz.dirs.get(g.iso);
+    const base = g.nome.replace('.mp3', '');
+    assert.deepEqual(dia.nomes(), [`${base} - Empresa Ficticia 10.mp3`, `${base} - Empresa Ficticia 10.txt`].sort());
+    assert.deepEqual(raiz.nomes(), [`[RESUMIDO] ${g.nome}`]);
+    const txt = dia.files.get(`${base} - Empresa Ficticia 10.txt`).data.toString('utf8');
+    assert.match(txt, /\| Empresa: Empresa Ficticia 10 \| Telefone: \(31\) 90000-0010/);
+    assert.match(p.w.document.querySelector('.resultado .titulo').textContent, /Empresa Ficticia 10/);
+    assert.equal(p.dados.historicoResumos[0].razaoSocial, '📞 Empresa Ficticia 10 · (31) 90000-0010');
+  });
+
+  await teste('empresa: o nome da empresa nunca vai para o servidor', async () => {
+    const g = gravacaoDoLog(10);
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: logSolto(), storage: TODOS });
+    await rodarFila(p, 'btnTodos');
+    const post = p.servidor.posts[0];
+    assert.deepEqual(post.arquivos.map((a) => a.nome), ['audio.mp3']);
+    assert.ok(!/Empresa/i.test(JSON.stringify(post)), 'a empresa vazou no pedido ao servidor');
+  });
+
+  await teste('empresa: sem empresa o resumo é salvo e registrado como sempre foi', async () => {
+    const g = gravacaoDoLog(11, 'outgoing');
+    const raiz = raizCom([g.nome]);
+    const p = await abrir({ raiz, historico: logSolto(), storage: TODOS });
+    await rodarFila(p, 'btnTodos');
+    const dia = raiz.dirs.get(g.iso);
+    assert.deepEqual(dia.nomes(), [g.nome, g.nome.replace('.mp3', '.txt')].sort());
+    assert.equal(p.dados.historicoResumos[0].razaoSocial, '📞 Ligação (31) 90000-0011');
+  });
+
+  await teste('empresa: nome fica guardado e continua valendo quando o histórico some', async () => {
+    const g = gravacaoDoLog(10);
+    const p1 = await abrir({ raiz: raizCom([g.nome]), historico: logSolto(), storage: TODOS });
+    const guardado = p1.dados.audioEmpresas;
+    assert.equal(Object.keys(guardado).length, 1);
+    assert.equal(Object.values(guardado)[0], 'Empresa Ficticia 10');
+    // O MicroSIP apagou a linha / o arquivo deixou de estar configurado: só a guarda restou
+    const p2 = await abrir({ raiz: raizCom([g.nome]), storage: { ...TODOS, audioEmpresas: guardado } });
+    assert.equal(p2.linhas()[0].children[2].querySelector('.empresa').textContent, 'Empresa Ficticia 10');
+  });
+
+  await teste('empresa: guarda com mais de 90 dias é apagada sozinha', async () => {
+    const g = gravacaoDoLog(10);
+    const velha = '20200101100000|31900000001';
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: logSolto(), storage: { ...TODOS, audioEmpresas: { [velha]: 'Antiga' } } });
+    assert.ok(!(velha in p.dados.audioEmpresas), 'o registro antigo deveria ter sido apagado');
+    assert.equal(Object.keys(p.dados.audioEmpresas).length, 1);
+  });
+
+  await teste('empresa: só a guarda é gravada (nada do chat é tocado)', async () => {
+    const g = gravacaoDoLog(10);
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: logSolto(), storage: { ...TODOS, geminiModel: 'gemini-2.5-flash', historicoResumos: [] } });
+    for (const k of p.chavesGravadas) assert.ok(['audioEmpresas', 'contadorModelos', 'dataContador'].includes(k), `chave inesperada: ${k}`);
+    assert.deepEqual(p.dados.historicoResumos, []);
+  });
+
+  await teste('empresa: sem permissão de leitura mostra o botão e, depois de permitir, a empresa aparece', async () => {
+    const g = gravacaoDoLog(10);
+    const arq = logSolto();
+    arq.permissao = 'prompt';
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: arq, storage: TODOS });
+    assert.equal(p.linhas()[0].children[2].textContent, '(31) 90000-0010');
+    assert.equal(p.$('btnPermitirHistorico').hidden, false);
+    assert.match(p.$('historicoStatus').textContent, /pede permissão/);
+    p.$('btnPermitirHistorico').click();
+    await esperar(() => p.linhas()[0].children[2].querySelector('.empresa'));
+    assert.equal(p.$('btnPermitirHistorico').hidden, true);
+  });
+
+  await teste('empresa: arquivo inválido avisa e a lista segue só com o telefone', async () => {
+    const g = gravacaoDoLog(10);
+    const ruim = new ArquivoSolto('call_log.db', Buffer.from('isto não é um banco de dados '.repeat(20)));
+    const p = await abrir({ raiz: raizCom([g.nome]), historico: ruim, storage: TODOS });
+    assert.equal(p.linhas().length, 1);
+    assert.equal(p.linhas()[0].children[2].textContent, '(31) 90000-0010');
+    assert.match(p.$('historicoStatus').textContent, /não foi possível ler/);
+  });
+
+  await teste('empresa: áudio arrastado de fora da pasta também recebe a empresa', async () => {
+    const g = gravacaoDoLog(10);
+    const p = await abrir({ raiz: raizCom([]), historico: logSolto(), storage: TODOS });
+    p.w.document.getElementById('inputArquivos');
+    const arquivo = new p.w.File([Buffer.alloc(500, 1)], g.nome);
+    const dt = { files: [arquivo] };
+    const ev = new p.w.Event('drop', { bubbles: true, cancelable: true });
+    ev.dataTransfer = dt;
+    p.$('dropZone').dispatchEvent(ev);
+    await esperar(() => p.linhas().length === 1 && p.linhas()[0].children[2].querySelector('.empresa'));
+    assert.equal(p.linhas()[0].children[2].querySelector('.empresa').textContent, 'Empresa Ficticia 10');
+  });
+
+  await teste('empresa: histórico escolhido nas configurações é lido na hora (sem recarregar a página)', async () => {
+    const g = gravacaoDoLog(10);
+    const p = await abrir({ raiz: raizCom([g.nome]), storage: TODOS });
+    assert.equal(p.linhas()[0].children[2].textContent, '(31) 90000-0010');
+    p.w.indexedDB = bancoFalso(p.raiz, logSolto()); // a página de configurações guardou o arquivo
+    await p.mudar({ audioHistoricoAtualizadoEm: Date.now() });
+    await esperar(() => p.linhas()[0].children[2].querySelector('.empresa'));
+  });
   console.log(`${aprovados} testes aprovados, ${falhas.length} com falha`);
   falhas.forEach((f) => console.log('FALHOU: ' + f));
   process.exit(falhas.length ? 1 : 0);

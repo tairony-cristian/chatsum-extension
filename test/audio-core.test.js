@@ -244,6 +244,77 @@ const OPC = { copiar: true, apagarOriginal: false, confirmouApagarSemCopia: fals
     assert.ok(dia.files.has(A1), 'as cópias na pasta do dia não podem ser apagadas');
   });
 
+  // ── empresa do cliente (histórico do MicroSIP) ──
+  const comEmpresa = (nomes, empresa) => pend(nomes).map((i) => ({ ...i, empresa }));
+
+  await teste('nome seguro para arquivo: tira caracteres proibidos, espaços e limita o tamanho', () => {
+    assert.equal(AC.nomeSeguroArquivo('Padaria: Filial 1/2 <Centro>?'), 'Padaria Filial 1 2 Centro');
+    assert.equal(AC.nomeSeguroArquivo('  Mercearia   São José.  '), 'Mercearia São José');
+    assert.equal(AC.nomeSeguroArquivo('A'.repeat(100)).length, 60);
+    assert.equal(AC.nomeSeguroArquivo('???'), '');
+    assert.equal(AC.nomeSeguroArquivo(undefined), '');
+  });
+
+  await teste('cópia do áudio leva a empresa no nome; sem empresa, o nome é o de sempre', () => {
+    const [com] = comEmpresa([A1], 'MERCADO EXEMPLO LTDA');
+    assert.equal(AC.nomeCopia(com), A1.replace('.mp3', ' - MERCADO EXEMPLO LTDA.mp3'));
+    const [sem] = pend([A1]);
+    assert.equal(AC.nomeCopia(sem), A1);
+    assert.equal(AC.nomeCopia({ ...sem, empresa: '' }), A1);
+  });
+
+  await teste('agrupamento propaga a empresa para o grupo', () => {
+    const g = AC.agruparItens([...comEmpresa([A1, A3], 'LOJA X'), ...pend([OUTRO_TEL])], true);
+    const doCliente = g.find((x) => x.telefone === '31900000001');
+    assert.equal(doCliente.empresa, 'LOJA X');
+    assert.equal(g.find((x) => x.telefone === '31900000002').empresa, '');
+  });
+
+  await teste('nome do txt e cabeçalho com empresa; sem empresa nada muda', () => {
+    const g1 = AC.agruparItens(comEmpresa([A1], 'LOJA X'), true)[0];
+    assert.equal(AC.nomeTxt(g1), A1.replace('.mp3', ' - LOJA X.txt'));
+    const g3 = AC.agruparItens(comEmpresa([A1, A2, A3], 'LOJA X'), true)[0];
+    assert.equal(AC.nomeTxt(g3), A1.replace('.mp3', '_unificado - LOJA X.txt'));
+    assert.match(AC.montarTxt(g1, 'R', null), /\| Empresa: LOJA X \| Telefone: \(31\) 90000-0001/);
+    const sem = AC.agruparItens(pend([A1]), true)[0];
+    assert.equal(AC.nomeTxt(sem), A1.replace('.mp3', '.txt'));
+    assert.doesNotMatch(AC.montarTxt(sem, 'R', null), /Empresa:/);
+  });
+
+  await teste('salvar com empresa: cópia e txt levam a empresa; o original só ganha [RESUMIDO]', async () => {
+    const raiz = await raizCom([A1]);
+    const { pendentes } = await AC.listarRaiz(raiz);
+    pendentes.forEach((i) => (i.empresa = 'Padaria: Filial 1/2'));
+    const [g] = AC.agruparItens(pendentes, true);
+    const rel = await AC.salvarResultado(raiz, g, 'RESUMO', 'gemini-2.5-flash', OPC);
+    const dia = raiz.dirs.get('2026-12-20');
+    assert.deepEqual(dia.nomes(), [A1.replace('.mp3', ' - Padaria Filial 1 2.mp3'), A1.replace('.mp3', ' - Padaria Filial 1 2.txt')].sort());
+    assert.deepEqual(raiz.nomes(), [AC.PREFIXO_RESUMIDO + A1]);
+    assert.deepEqual(rel.avisos, []);
+  });
+
+  await teste('apagar resumidos reconhece a cópia que tem a empresa no nome', async () => {
+    const raiz = await raizCom([AC.PREFIXO_RESUMIDO + A1, AC.PREFIXO_RESUMIDO + A2]);
+    raiz.files.set(AC.PREFIXO_RESUMIDO + A1, { data: Buffer.alloc(300, 1), lm: 0 });
+    raiz.files.set(AC.PREFIXO_RESUMIDO + A2, { data: Buffer.alloc(300, 1), lm: 0 });
+    const dia = await raiz.getDirectoryHandle('2026-12-20', { create: true });
+    dia.files.set(A1.replace('.mp3', ' - LOJA X.mp3'), { data: Buffer.alloc(300, 1), lm: 0 }); // mesma cópia, com empresa
+    dia.files.set(A2.replace('.mp3', ' - LOJA X.mp3'), { data: Buffer.alloc(10, 1), lm: 0 }); // tamanho diferente
+    const { marcados } = await AC.listarRaiz(raiz);
+    const lista = await AC.listarResumidosApagaveis(raiz, marcados);
+    const por = Object.fromEntries(lista.map((l) => [l.item.base, l.temCopia]));
+    assert.deepEqual(por, { [A1]: true, [A2]: false });
+  });
+
+  await teste('histórico: com empresa o título é "📞 EMPRESA · (telefone)"; sem empresa, como sempre', () => {
+    const g = AC.agruparItens(comEmpresa([A1], 'MERCADO EXEMPLO LTDA'), true)[0];
+    assert.equal(AC.montarItemHistorico(g, 'x', null).razaoSocial, '📞 MERCADO EXEMPLO LTDA · (31) 90000-0001');
+    const g3 = AC.agruparItens(comEmpresa([A1, A2, A3], 'LOJA X'), true)[0];
+    assert.equal(AC.montarItemHistorico(g3, 'x', null).razaoSocial, '📞 LOJA X · (31) 90000-0001 (3 ligações)');
+    const sem = AC.agruparItens(pend([A1]), true)[0];
+    assert.equal(AC.montarItemHistorico(sem, 'x', null).razaoSocial, '📞 Ligação (31) 90000-0001');
+  });
+
   // ── histórico ──
   await teste('item do histórico: ligação única e unificada', () => {
     const g1 = AC.agruparItens(pend([A1]), true)[0];

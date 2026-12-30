@@ -32,6 +32,8 @@ h2 { font-size: 16px; margin: 22px 0 8px; }
 .linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .linha + .linha { margin-top: 8px; }
 .botoes { gap: 8px; }
+.historico { margin-top: 6px; }
+.empresa { font-weight: 600; color: #222; }
 .muted { color: #777; }
 .pequeno { font-size: 12px; }
 .espaco { flex: 1; }

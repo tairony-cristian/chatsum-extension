@@ -14,6 +14,7 @@
 - 🤖 **Multi-IA** — Suporte a Gemini, Groq e OpenAI com fallback automático
 - 📜 **Histórico** — Últimos 20 resumos (chats e ligações) salvos com navegação ◀ ▶
 - 🎙️ **Ligações gravadas** — Transcreve e resume áudios de atendimento por telefone, com unificação por cliente e organização por dia
+- 📞 **Empresa do cliente nas ligações** — Opcional: lê o histórico do MicroSIP (`call_log.db`) e mostra a razão social das ligações recebidas na lista, no histórico e no nome dos arquivos. Guarda os nomes por 90 dias neste computador; nada disso vai para o servidor nem para a IA
 - 🎫 **Auto-extração** — Captura razão social e número do ticket automaticamente do Movidesk
 - 📝 **Prompts Personalizáveis** — Customize o estilo dos resumos (limite 10.000 chars)
 - 🔄 **Carregar mais automático** — Clica em todos os botões "Carregar mais" do chat

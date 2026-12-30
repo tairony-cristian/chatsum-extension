@@ -270,7 +270,13 @@ IDLE
   
   // Contador
   contadorModelos: { "gemini-2.5-flash": 8, "gemini-3.5-flash-lite": 4 },
-  dataContador: "2025-01-15"
+  dataContador: "2025-01-15",
+
+  // Resumo de ligações (áudio)
+  audioPrefs: { unificar: true, copiar: true, apagarOriginal: false, periodo: 7, modelo: "gemini-3.5-flash", modeloVersao: 2 },
+  // Empresa de cada ligação identificada pelo histórico do MicroSIP (telefone + data/hora -> nome).
+  // Só neste computador; apagada sozinha após 90 dias (extension/audio/call-log.js, DIAS_GUARDA).
+  audioEmpresas: { "20261222172750|31900000001": "NOME DA EMPRESA" }
 }
 ````
 

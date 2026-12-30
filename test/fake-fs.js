@@ -108,9 +108,12 @@ class Pasta {
   }
 }
 
-// IndexedDB simulado (só o que pasta.js usa). `inicial` = pasta já guardada.
-function bancoFalso(inicial) {
-  const store = new Map(inicial ? [['gravacoes', inicial]] : []);
+// IndexedDB simulado (só o que pasta.js usa). `inicial` = pasta já guardada;
+// `historico` = arquivo call_log.db já guardado (histórico do MicroSIP).
+function bancoFalso(inicial, historico) {
+  const store = new Map();
+  if (inicial) store.set('gravacoes', inicial);
+  if (historico) store.set('historico-microsip', historico);
   const db = {
     createObjectStore() {},
     transaction() {
@@ -118,6 +121,10 @@ function bancoFalso(inicial) {
       tx.objectStore = () => ({
         put(v, k) {
           store.set(k, v);
+          setTimeout(() => tx.oncomplete && tx.oncomplete(), 0);
+        },
+        delete(k) {
+          store.delete(k);
           setTimeout(() => tx.oncomplete && tx.oncomplete(), 0);
         },
         get(k) {
@@ -145,4 +152,26 @@ function bancoFalso(inicial) {
   };
 }
 
-module.exports = { Pasta, Arquivo, ArquivoComMove, naoEncontrado, bancoFalso };
+/** Arquivo único simulado (como o FileSystemFileHandle que o seletor de arquivo devolve). */
+class ArquivoSolto {
+  constructor(nome, bytes) {
+    this.kind = 'file';
+    this.name = nome;
+    this.bytes = bytes;
+    this.permissao = 'granted';
+    this.leituras = 0;
+  }
+  async getFile() {
+    this.leituras++;
+    return new File([this.bytes], this.name, { lastModified: Date.now() });
+  }
+  async queryPermission() {
+    return this.permissao;
+  }
+  async requestPermission() {
+    this.permissao = 'granted';
+    return 'granted';
+  }
+}
+
+module.exports = { Pasta, Arquivo, ArquivoComMove, ArquivoSolto, naoEncontrado, bancoFalso };
