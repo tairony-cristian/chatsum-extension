@@ -155,7 +155,7 @@ No popup, clique em **🎙️ Áudios**. A página abre em uma aba do Chrome e m
 
 O nome do arquivo gravado só traz o telefone (`AAAAMMDD-HHMMSS-TELEFONE-incoming|outgoing-SeuNome.mp3`; o último campo é o nome da **sua** conta no MicroSIP). Para mostrar também a razão social, a extensão lê o **histórico de chamadas do MicroSIP**, o mesmo de onde vem o nome que aparece na janela "Chamada recebida".
 
-**Configurar (uma vez):** ⚙️ → aba **🎙️ Áudio** → **📞 Empresa do cliente** → **Escolher call_log.db…**. O arquivo fica normalmente em `%APPDATA%\MicroSIP\call_log.db`: cole esse caminho no campo "Nome do arquivo" da janela do Windows. O Chrome pode pedir um clique em **Permitir leitura** quando for reaberto.
+**Configurar (uma vez):** ⚙️ → aba **🎙️ Áudio** → **📞 Empresa do cliente** → **Escolher call_log.db…**. Local padrão do MicroSIP instalado: `%APPDATA%\MicroSIP\call_log.db`. Ao clicar em **Escolher**, a extensão copia esse caminho para a área de transferência: cole (Ctrl+V) no campo "Nome do arquivo" da janela do Windows e tecle Enter (o Chrome não permite que uma extensão abra a pasta sozinha). Na versão portátil do MicroSIP, o arquivo fica na mesma pasta do `MicroSIP.exe`. O Chrome pode pedir um clique em **Permitir leitura** quando for reaberto.
 
 **O que muda quando a empresa é identificada:**
 

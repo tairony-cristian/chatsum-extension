@@ -162,7 +162,18 @@
     await chrome.storage.local.set({ audioHistoricoAtualizadoEm: Date.now() });
   }
 
+  // Local padrão do histórico do MicroSIP instalado normalmente. A extensão não consegue abrir
+  // essa pasta sozinha (o navegador só deixa o usuário escolher), então o caminho vai para a
+  // área de transferência: basta colar no campo "Nome do arquivo" da janela do Windows.
+  const CAMINHO_PADRAO_HISTORICO = '%APPDATA%\\MicroSIP\\call_log.db';
+
   async function escolherHistorico() {
+    try {
+      await navigator.clipboard.writeText(CAMINHO_PADRAO_HISTORICO);
+      toast('📋 Caminho padrão copiado: cole (Ctrl+V) no campo "Nome do arquivo" e tecle Enter', 'info');
+    } catch (_) {
+      /* sem permissão para a área de transferência: o caminho continua escrito na tela */
+    }
     let h;
     try {
       h = await PASTA.escolherHistorico();

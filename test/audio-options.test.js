@@ -282,6 +282,25 @@ const CHAT_PADRAO = {
     assert.deepEqual([...p.chavesGravadas], ['audioHistoricoAtualizadoEm']);
   });
 
+  await teste('histórico do MicroSIP: ao escolher, o caminho padrão vai para a área de transferência', async () => {
+    const p = await abrir({ arquivoEscolhido: null });
+    const copiados = [];
+    Object.defineProperty(p.w.navigator, 'clipboard', { value: { writeText: async (t) => copiados.push(t) }, configurable: true });
+    p.$('audBtnEscolherHistorico').click();
+    await esperar(() => copiados.length === 1);
+    assert.equal(copiados[0], '%APPDATA%\\MicroSIP\\call_log.db');
+    await esperar(() => /Caminho padrão copiado/.test(p.$('toast').textContent));
+  });
+
+  await teste('histórico do MicroSIP: sem acesso à área de transferência o seletor abre do mesmo jeito', async () => {
+    const ok = logOk();
+    const p = await abrir({ arquivoEscolhido: ok });
+    Object.defineProperty(p.w.navigator, 'clipboard', { value: { writeText: async () => { throw new Error('negado'); } }, configurable: true });
+    p.$('audBtnEscolherHistorico').click();
+    await esperar(() => /404 chamadas/.test(p.$('audHistoricoStatus').textContent));
+    assert.ok(p.banco.store.has('historico-microsip'));
+  });
+
   await teste('histórico do MicroSIP: arquivo que não é o call_log.db não é guardado', async () => {
     const ruim = new ArquivoSolto('outro.db', Buffer.from('isto não é um banco de dados '.repeat(20)));
     const p = await abrir({ arquivoEscolhido: ruim });
