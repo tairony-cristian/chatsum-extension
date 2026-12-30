@@ -161,7 +161,10 @@
     } else if (h === 'permissao') {
       mostrarStatusHistorico('📞 Histórico do MicroSIP: o navegador pede permissão de novo para ler o arquivo.', true);
     } else if (h === 'erro') {
-      mostrarStatusHistorico(`📞 Histórico do MicroSIP: não foi possível ler (${estado.historicoErro}). A lista segue só com o telefone.`);
+      mostrarStatusHistorico(
+        `📞 Histórico do MicroSIP: não foi possível ler (${estado.historicoErro}). A lista segue só com o telefone. ` +
+          'Se o atalho quebrou, recrie-o em Configurações → Áudio.'
+      );
     } else {
       mostrarStatusHistorico(
         `📞 Histórico do MicroSIP lido (${estado.callLog.length} chamadas). Empresa identificada em ${com} de ${comTel} ligação(ões) listada(s); ` +

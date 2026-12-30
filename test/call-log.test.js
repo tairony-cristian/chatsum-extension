@@ -196,6 +196,114 @@ teste('aplicarEmpresas: entradas antigas da guarda são podadas e a mudança é 
   assert.equal(r.alterada, true);
 });
 
+// ── script do atalho (hard link fora do AppData) ──
+const { spawnSync } = require('node:child_process');
+const os = require('node:os');
+
+teste('script do atalho: só ASCII, quebras CRLF e comandos esperados', () => {
+  const s = CL.scriptAtalho();
+  assert.ok(/^[\x20-\x7e\r\n]*$/.test(s), 'o cmd.exe não lê UTF-8: o script precisa ser só ASCII');
+  assert.ok(!/(?<!\r)\n/.test(s), 'todas as quebras de linha devem ser CRLF');
+  assert.match(s, /mklink \/H "%ATALHO%" "%ORIGEM%"/);
+  assert.match(s, /C:\\ChatSum/);
+  assert.equal(CL.CAMINHO_ATALHO, 'C:\\ChatSum\\call_log.db');
+  assert.equal(CL.NOME_SCRIPT, 'chatsum-criar-atalho-historico.bat');
+});
+
+teste('script do atalho: nunca apaga nem altera o arquivo de origem (só o atalho)', () => {
+  const s = CL.scriptAtalho();
+  const dels = s.split('\r\n').filter((l) => /\bdel\b/i.test(l));
+  assert.ok(dels.length > 0);
+  for (const l of dels) assert.match(l, /%ATALHO%/, `del só pode atingir o atalho: ${l}`);
+  assert.ok(!/%ORIGEM%.*(del|move|ren|copy)/i.test(s));
+});
+
+if (process.platform === 'win32') {
+  function rodarScript(env) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chatsum-bat-'));
+    const bat = path.join(dir, 'criar.bat');
+    fs.writeFileSync(bat, CL.scriptAtalho());
+    const r = spawnSync('cmd.exe', ['/c', bat], { env: { ...process.env, SEM_PAUSA: '1', ...env }, encoding: 'latin1' });
+    return { saida: r.stdout + r.stderr, codigo: r.status, dir };
+  }
+  const limpar = (...ds) => ds.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+
+  teste('script do atalho (executado de verdade): cria a pasta e o atalho; o atalho acompanha o original', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chatsum-teste-'));
+    const origem = path.join(base, 'MicroSIP', 'call_log.db');
+    const pasta = path.join(base, 'ChatSumTeste'); // não existe: o script deve criar
+    fs.mkdirSync(path.dirname(origem));
+    fs.writeFileSync(origem, 'conteudo-original');
+    try {
+      const r = rodarScript({ ORIGEM: origem, PASTA: pasta });
+      assert.match(r.saida, /\[OK\] Atalho criado/);
+      const atalho = path.join(pasta, 'call_log.db');
+      assert.equal(fs.readFileSync(atalho, 'utf8'), 'conteudo-original');
+      fs.appendFileSync(origem, '+novo'); // o MicroSIP escreve no original
+      assert.equal(fs.readFileSync(atalho, 'utf8'), 'conteudo-original+novo', 'o atalho deve mostrar o conteúdo atual');
+      assert.equal(fs.statSync(atalho).ino, fs.statSync(origem).ino, 'deve ser o mesmo arquivo (hard link)');
+      limpar(r.dir);
+    } finally {
+      limpar(base);
+    }
+  });
+
+  teste('script do atalho (executado de verdade): rodar de novo recria o atalho e preserva o original', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chatsum-teste-'));
+    const origem = path.join(base, 'call_log.db');
+    const pasta = path.join(base, 'atalhos');
+    fs.writeFileSync(origem, 'dados-do-microsip');
+    try {
+      const r1 = rodarScript({ ORIGEM: origem, PASTA: pasta });
+      assert.match(r1.saida, /\[OK\]/);
+      const atalho = path.join(pasta, 'call_log.db');
+      // Atalho "quebrado": o MicroSIP recriou o arquivo, e o atalho ficou com o conteúdo antigo
+      fs.rmSync(origem);
+      fs.writeFileSync(origem, 'arquivo-recriado');
+      assert.equal(fs.readFileSync(atalho, 'utf8'), 'dados-do-microsip');
+      const r2 = rodarScript({ ORIGEM: origem, PASTA: pasta });
+      assert.match(r2.saida, /Removendo o atalho antigo/);
+      assert.match(r2.saida, /\[OK\] Atalho criado/);
+      assert.equal(fs.readFileSync(atalho, 'utf8'), 'arquivo-recriado');
+      assert.equal(fs.readFileSync(origem, 'utf8'), 'arquivo-recriado', 'o original nunca é apagado');
+      limpar(r1.dir, r2.dir);
+    } finally {
+      limpar(base);
+    }
+  });
+
+  teste('script do atalho (executado de verdade): sem o histórico do MicroSIP avisa e não cria nada', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chatsum-teste-'));
+    const pasta = path.join(base, 'atalhos');
+    try {
+      const r = rodarScript({ ORIGEM: path.join(base, 'nao-existe.db'), PASTA: pasta });
+      assert.match(r.saida, /\[ERRO\] Nao encontrei o historico do MicroSIP/);
+      assert.ok(!fs.existsSync(pasta), 'não deve criar a pasta quando não há o que ligar');
+      limpar(r.dir);
+    } finally {
+      limpar(base);
+    }
+  });
+
+  teste('script do atalho (executado de verdade): o original não é tocado quando o atalho já era uma cópia', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chatsum-teste-'));
+    const origem = path.join(base, 'call_log.db');
+    const pasta = path.join(base, 'atalhos');
+    fs.writeFileSync(origem, 'original');
+    fs.mkdirSync(pasta);
+    fs.writeFileSync(path.join(pasta, 'call_log.db'), 'copia-antiga'); // cópia comum, não atalho
+    try {
+      const r = rodarScript({ ORIGEM: origem, PASTA: pasta });
+      assert.match(r.saida, /\[OK\]/);
+      assert.equal(fs.readFileSync(origem, 'utf8'), 'original');
+      assert.equal(fs.readFileSync(path.join(pasta, 'call_log.db'), 'utf8'), 'original');
+      limpar(r.dir);
+    } finally {
+      limpar(base);
+    }
+  });
+}
+
 console.log(`${aprovados} testes aprovados, ${falhas.length} com falha`);
 if (falhas.length) {
   console.log('\n' + falhas.map((f) => 'FALHOU: ' + f).join('\n'));

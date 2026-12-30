@@ -117,7 +117,11 @@
     return new Date(segundos * 1000).toLocaleDateString('pt-BR');
   }
 
-  /** Lê o arquivo e devolve um resumo (nº de chamadas e período). Lança erro se não for o call_log.db. */
+  function dataHora(segundos) {
+    return new Date(segundos * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  /** Lê o arquivo e devolve um resumo (nº de chamadas, período e última chamada). Lança erro se não for o call_log.db. */
   async function conferirHistorico(h) {
     const file = await h.getFile();
     const entradas = CL.lerCallLog(await file.arrayBuffer());
@@ -126,7 +130,32 @@
       total: entradas.length,
       de: tempos.length ? dataCurta(Math.min(...tempos)) : '',
       ate: tempos.length ? dataCurta(Math.max(...tempos)) : '',
+      ultima: tempos.length ? dataHora(Math.max(...tempos)) : '',
     };
+  }
+
+  /** Botão do script: "criar" na primeira vez; "recriar" quando o arquivo escolhido deu erro. */
+  function ajustarBotaoScript(recriar) {
+    $('audBtnBaixarScript').textContent = recriar ? '🔧 Baixar script para recriar o atalho' : '⬇️ Baixar script para criar o atalho';
+    const ajuda = $('audHistoricoAjuda');
+    ajuda.style.display = recriar ? 'block' : 'none';
+    ajuda.textContent = recriar
+      ? 'O atalho pode ter quebrado (o MicroSIP pode ter recriado o call_log.db). Baixe o script e execute de novo: ele apaga só o atalho antigo e cria outro. Depois clique em "Escolher call_log.db…" se o arquivo continuar sem ser lido.'
+      : '';
+  }
+
+  /** Baixa o .bat que cria a pasta C:\ChatSum e o atalho (hard link) para o call_log.db do MicroSIP. */
+  function baixarScript() {
+    const blob = new Blob([CL.scriptAtalho()], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = CL.NOME_SCRIPT;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast(`⬇️ ${CL.NOME_SCRIPT} baixado: execute-o (duplo clique) e depois escolha o call_log.db`, 'info');
   }
 
   async function mostrarHistorico() {
@@ -139,6 +168,7 @@
     }
     let texto = 'nenhum arquivo configurado';
     let pedirPermissao = false;
+    let recriar = false;
     if (h) {
       try {
         if (!(await PASTA.temPermissaoLeitura(h))) {
@@ -146,12 +176,14 @@
           pedirPermissao = true;
         } else {
           const r = await conferirHistorico(h);
-          texto = `✅ ${h.name}: ${r.total} chamadas${r.de ? ` (de ${r.de} a ${r.ate})` : ''}`;
+          texto = `✅ ${h.name}: ${r.total} chamadas${r.de ? ` (de ${r.de} a ${r.ate})` : ''}${r.ultima ? ` · última chamada: ${r.ultima}` : ''}`;
         }
       } catch (e) {
         texto = `⚠️ ${h.name}: ${e.message}`;
+        recriar = true; // arquivo sumiu, ficou ilegível ou o atalho quebrou
       }
     }
+    ajustarBotaoScript(recriar);
     handleHistorico = h;
     $('audHistoricoStatus').textContent = texto;
     $('audBtnPermitirHistorico').style.display = pedirPermissao ? '' : 'none';
@@ -162,15 +194,13 @@
     await chrome.storage.local.set({ audioHistoricoAtualizadoEm: Date.now() });
   }
 
-  // Local padrão do histórico do MicroSIP instalado normalmente. A extensão não consegue abrir
-  // essa pasta sozinha (o navegador só deixa o usuário escolher), então o caminho vai para a
-  // área de transferência: basta colar no campo "Nome do arquivo" da janela do Windows.
-  const CAMINHO_PADRAO_HISTORICO = '%APPDATA%\\MicroSIP\\call_log.db';
-
+  // O Chrome não deixa extensões abrirem arquivos dentro de AppData (pasta de sistema para ele).
+  // O script baixado cria um atalho do call_log.db em C:\ChatSum; o caminho do atalho vai para a área
+  // de transferência para colar no campo "Nome do arquivo" da janela do Windows.
   async function escolherHistorico() {
     try {
-      await navigator.clipboard.writeText(CAMINHO_PADRAO_HISTORICO);
-      toast('📋 Caminho padrão copiado: cole (Ctrl+V) no campo "Nome do arquivo" e tecle Enter', 'info');
+      await navigator.clipboard.writeText(CL.CAMINHO_ATALHO);
+      toast(`📋 Caminho copiado (${CL.CAMINHO_ATALHO}): cole (Ctrl+V) no campo "Nome do arquivo" e tecle Enter`, 'info');
     } catch (_) {
       /* sem permissão para a área de transferência: o caminho continua escrito na tela */
     }
@@ -405,6 +435,7 @@
       $('audBtnEscolherHistorico').disabled = true;
       $('audHistoricoStatus').textContent = 'Este navegador não permite escolher arquivos. Use o Google Chrome ou o Microsoft Edge atualizado.';
     }
+    $('audBtnBaixarScript').addEventListener('click', baixarScript);
     $('audBtnEscolherHistorico').addEventListener('click', escolherHistorico);
     $('audBtnPermitirHistorico').addEventListener('click', permitirHistorico);
     $('audBtnRemoverHistorico').addEventListener('click', removerHistorico);

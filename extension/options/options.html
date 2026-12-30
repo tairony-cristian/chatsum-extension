@@ -339,9 +339,11 @@
           <label class="setting-label">
             <span class="label-text">📞 Empresa do cliente (histórico do MicroSIP)</span>
             <span class="label-description">
-              Opcional. Escolha o arquivo <code>call_log.db</code> do MicroSIP. Local padrão do MicroSIP instalado:
-              <code>%APPDATA%\MicroSIP\call_log.db</code>. Ao clicar em "Escolher", esse caminho é copiado: cole-o (Ctrl+V)
-              no campo "Nome do arquivo" da janela e tecle Enter. Na versão portátil, o arquivo fica na mesma pasta do MicroSIP.exe.
+              Opcional. O MicroSIP guarda o histórico em <code>%APPDATA%\MicroSIP\call_log.db</code>, mas o Chrome não deixa
+              extensões abrirem arquivos dentro de <code>AppData</code>. A solução é um atalho do mesmo arquivo em
+              <code>C:\ChatSum</code> (sempre mostra o conteúdo atual do histórico; o original não é alterado).<br>
+              <b>1.</b> Clique em "Baixar script" e execute o arquivo baixado (duplo clique; se o Chrome avisar sobre o tipo de arquivo, escolha "Manter").<br>
+              <b>2.</b> Clique em "Escolher call_log.db": o caminho <code>C:\ChatSum\call_log.db</code> é copiado, cole (Ctrl+V) no campo "Nome do arquivo" e tecle Enter.<br>
               Nas ligações <b>recebidas</b>, a empresa que o MicroSIP mostrou na chamada aparece na lista, no resumo, no histórico
               e no nome da cópia do áudio e do .txt. Ligações feitas, ou sem registro no histórico, continuam só com o telefone.
               O arquivo é só lido (nunca alterado) e o nome da empresa não é enviado ao servidor nem à IA.
@@ -349,11 +351,13 @@
           </label>
           <div id="audHistoricoStatus" class="provider-info">nenhum arquivo configurado</div>
           <div class="prompt-actions">
+            <button id="audBtnBaixarScript" class="btn-secondary">⬇️ Baixar script para criar o atalho</button>
             <button id="audBtnEscolherHistorico" class="btn-secondary">📞 Escolher call_log.db…</button>
             <button id="audBtnPermitirHistorico" class="btn-secondary" style="display: none;">🔓 Permitir leitura</button>
             <button id="audBtnRemoverHistorico" class="btn-secondary" style="display: none;">✖ Deixar de usar</button>
             <button id="audBtnLimparEmpresas" class="btn-secondary">🧹 Apagar nomes guardados</button>
           </div>
+          <small id="audHistoricoAjuda" style="display: none; margin-top: 4px; color: #b45309;"></small>
           <small style="display: block; margin-top: 4px; color: #888;">
             ⏳ O MicroSIP guarda só as últimas ~1.000 chamadas (em um uso como o atual, cerca de 3 semanas) e apaga as mais antigas.
             Por isso a extensão guarda neste computador (no navegador) o nome da empresa de cada ligação já identificada,

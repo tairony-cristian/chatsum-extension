@@ -286,7 +286,79 @@
     return { guarda: podada, alterada, achadas };
   }
 
+  // ─────────────────────────────────────────────
+  // Atalho (hard link) fora do AppData
+  // O Chrome não deixa uma extensão abrir arquivos dentro de AppData (pasta de sistema para ele).
+  // Um hard link é o mesmo arquivo com um segundo nome em outra pasta: sempre mostra o conteúdo
+  // atual do call_log.db e não precisa de administrador. A pasta fica fora do OneDrive de propósito:
+  // o histórico tem nomes e telefones de clientes.
+  // ─────────────────────────────────────────────
+
+  const PASTA_ATALHO = 'C:\\ChatSum';
+  const CAMINHO_ATALHO = 'C:\\ChatSum\\call_log.db';
+  const NOME_SCRIPT = 'chatsum-criar-atalho-historico.bat';
+
+  /**
+   * Script .bat que cria a pasta e o atalho. Pode ser executado de novo a qualquer momento:
+   * apaga só o atalho antigo (o call_log.db do MicroSIP nunca é apagado) e cria outro.
+   * Só ASCII (o cmd.exe do Windows não lê UTF-8 de forma confiável). ORIGEM e PASTA podem vir
+   * definidas no ambiente (usado nos testes); sem isso valem os padrões.
+   */
+  function scriptAtalho() {
+    const linhas = [
+      '@echo off',
+      'setlocal',
+      'title ChatSum - atalho do historico do MicroSIP',
+      'if not defined ORIGEM set "ORIGEM=%APPDATA%\\MicroSIP\\call_log.db"',
+      `if not defined PASTA set "PASTA=${PASTA_ATALHO}"`,
+      'set "ATALHO=%PASTA%\\call_log.db"',
+      'echo.',
+      'echo ChatSum - criando o atalho do historico de chamadas do MicroSIP',
+      'echo.',
+      'if not exist "%ORIGEM%" goto :sem_origem',
+      'if not exist "%PASTA%" mkdir "%PASTA%"',
+      'if not exist "%PASTA%" goto :sem_pasta',
+      'if exist "%ATALHO%" echo Removendo o atalho antigo...',
+      'if exist "%ATALHO%" del /f /q "%ATALHO%"',
+      'if exist "%ATALHO%" goto :nao_apagou',
+      'mklink /H "%ATALHO%" "%ORIGEM%"',
+      'if errorlevel 1 goto :falhou',
+      'echo.',
+      'echo [OK] Atalho criado: %ATALHO%',
+      'echo.',
+      'echo Agora, na extensao ChatSum: Configuracoes - Audio - Escolher call_log.db',
+      'echo e selecione o arquivo %ATALHO%',
+      'goto :fim',
+      ':sem_origem',
+      'echo [ERRO] Nao encontrei o historico do MicroSIP em:',
+      'echo        %ORIGEM%',
+      'echo Se o seu MicroSIP e portatil, o arquivo fica na pasta do MicroSIP.exe.',
+      'echo Nesse caso, abra este arquivo no Bloco de Notas e ajuste a linha "set ORIGEM".',
+      'goto :fim',
+      ':sem_pasta',
+      'echo [ERRO] Nao foi possivel criar a pasta %PASTA%.',
+      'goto :fim',
+      ':nao_apagou',
+      'echo [ERRO] Nao foi possivel apagar o atalho antigo em %ATALHO%.',
+      'echo Feche programas que estejam usando o arquivo e tente de novo.',
+      'goto :fim',
+      ':falhou',
+      'echo [ERRO] Nao foi possivel criar o atalho.',
+      'echo O atalho so funciona no mesmo disco do MicroSIP, e %PASTA% precisa estar nele.',
+      ':fim',
+      'echo.',
+      'if not defined SEM_PAUSA pause',
+      'endlocal',
+      '',
+    ];
+    return linhas.join('\r\n');
+  }
+
   return {
+    PASTA_ATALHO,
+    CAMINHO_ATALHO,
+    NOME_SCRIPT,
+    scriptAtalho,
     DIAS_GUARDA,
     JANELA_SEGUNDOS,
     lerCallLog,

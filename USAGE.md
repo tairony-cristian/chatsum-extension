@@ -155,7 +155,13 @@ No popup, clique em **🎙️ Áudios**. A página abre em uma aba do Chrome e m
 
 O nome do arquivo gravado só traz o telefone (`AAAAMMDD-HHMMSS-TELEFONE-incoming|outgoing-SeuNome.mp3`; o último campo é o nome da **sua** conta no MicroSIP). Para mostrar também a razão social, a extensão lê o **histórico de chamadas do MicroSIP**, o mesmo de onde vem o nome que aparece na janela "Chamada recebida".
 
-**Configurar (uma vez):** ⚙️ → aba **🎙️ Áudio** → **📞 Empresa do cliente** → **Escolher call_log.db…**. Local padrão do MicroSIP instalado: `%APPDATA%\MicroSIP\call_log.db`. Ao clicar em **Escolher**, a extensão copia esse caminho para a área de transferência: cole (Ctrl+V) no campo "Nome do arquivo" da janela do Windows e tecle Enter (o Chrome não permite que uma extensão abra a pasta sozinha). Na versão portátil do MicroSIP, o arquivo fica na mesma pasta do `MicroSIP.exe`. O Chrome pode pedir um clique em **Permitir leitura** quando for reaberto.
+**Configurar (uma vez):** o MicroSIP guarda o histórico em `%APPDATA%\MicroSIP\call_log.db`, mas o **Chrome não deixa extensões abrirem arquivos dentro de `AppData`** (ele mostra "não foi possível abrir arquivos nesta pasta porque contém arquivos de sistema"). A solução é um **atalho do mesmo arquivo** em `C:\ChatSum` (um *hard link* do Windows: não é uma cópia, sempre mostra o conteúdo atual do histórico; não precisa de administrador e o arquivo original não é alterado). A pasta fica fora do OneDrive de propósito, porque o histórico tem nomes e telefones de clientes.
+
+1. ⚙️ → aba **🎙️ Áudio** → **📞 Empresa do cliente** → **⬇️ Baixar script para criar o atalho**.
+2. Execute o arquivo baixado (`chatsum-criar-atalho-historico.bat`, duplo clique). Se o Chrome avisar sobre o tipo de arquivo, escolha **Manter**; se o Windows avisar, **Mais informações → Executar assim mesmo**. O script cria `C:\ChatSum` e o atalho, e mostra `[OK]` ou o erro.
+3. Clique em **📞 Escolher call_log.db…**: o caminho `C:\ChatSum\call_log.db` é copiado para a área de transferência. Cole (Ctrl+V) no campo "Nome do arquivo" da janela do Windows e tecle Enter. O Chrome pode pedir um clique em **Permitir leitura** quando for reaberto.
+
+**Se parar de funcionar:** a seção mostra o estado do arquivo e a **data da última chamada** lida (se ela ficar parada em uma data antiga, o atalho pode ter quebrado). Quando o arquivo não puder ser lido, o botão passa a **🔧 Baixar script para recriar o atalho**. Execute-o de novo: ele apaga **só o atalho antigo** (nunca o `call_log.db` do MicroSIP) e cria outro. Isso acontece, por exemplo, se o MicroSIP apagar e recriar o `call_log.db`. O atalho só funciona no mesmo disco do MicroSIP. Na versão portátil do MicroSIP o arquivo fica na pasta do `MicroSIP.exe`: abra o `.bat` no Bloco de Notas e ajuste a linha `set "ORIGEM=..."`.
 
 **O que muda quando a empresa é identificada:**
 

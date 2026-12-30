@@ -282,14 +282,51 @@ const CHAT_PADRAO = {
     assert.deepEqual([...p.chavesGravadas], ['audioHistoricoAtualizadoEm']);
   });
 
+  await teste('histórico do MicroSIP: baixar o script entrega o .bat do atalho e avisa como usar', async () => {
+    const p = await abrir({});
+    const blobs = [];
+    p.w.URL.createObjectURL = (b) => (blobs.push(b), 'blob:teste');
+    p.w.URL.revokeObjectURL = () => {};
+    const nomes = [];
+    const orig = p.w.HTMLAnchorElement.prototype.click;
+    p.w.HTMLAnchorElement.prototype.click = function () {
+      nomes.push(this.download);
+    };
+    p.$('audBtnBaixarScript').click();
+    await esperar(() => blobs.length === 1);
+    p.w.HTMLAnchorElement.prototype.click = orig;
+    assert.deepEqual(nomes, ['chatsum-criar-atalho-historico.bat']);
+    const texto = Buffer.from(await blobs[0].arrayBuffer()).toString('utf8');
+    assert.match(texto, /mklink \/H/);
+    assert.match(texto, /C:\\ChatSum/);
+    await esperar(() => /baixado/.test(p.$('toast').textContent));
+    assert.match(p.$('audBtnBaixarScript').textContent, /criar o atalho/);
+    assert.equal(p.$('audHistoricoAjuda').style.display, 'none');
+  });
+
+  await teste('histórico do MicroSIP: status mostra a data da última chamada (para notar atalho parado)', async () => {
+    const p = await abrir({ historico: logOk() });
+    await esperar(() => /404 chamadas/.test(p.$('audHistoricoStatus').textContent));
+    assert.match(p.$('audHistoricoStatus').textContent, /última chamada: \d{2}\/\d{2}\/\d{2,4},? \d{2}:\d{2}/);
+  });
+
+  await teste('histórico do MicroSIP: arquivo ilegível troca o botão para "recriar o atalho" e explica', async () => {
+    const ruim = new ArquivoSolto('call_log.db', Buffer.from('isto não é um banco de dados '.repeat(20)));
+    const p = await abrir({ historico: ruim });
+    await esperar(() => /⚠️/.test(p.$('audHistoricoStatus').textContent));
+    assert.match(p.$('audBtnBaixarScript').textContent, /recriar o atalho/);
+    assert.equal(p.$('audHistoricoAjuda').style.display, 'block');
+    assert.match(p.$('audHistoricoAjuda').textContent, /apaga só o atalho antigo/);
+  });
+
   await teste('histórico do MicroSIP: ao escolher, o caminho padrão vai para a área de transferência', async () => {
     const p = await abrir({ arquivoEscolhido: null });
     const copiados = [];
     Object.defineProperty(p.w.navigator, 'clipboard', { value: { writeText: async (t) => copiados.push(t) }, configurable: true });
     p.$('audBtnEscolherHistorico').click();
     await esperar(() => copiados.length === 1);
-    assert.equal(copiados[0], '%APPDATA%\\MicroSIP\\call_log.db');
-    await esperar(() => /Caminho padrão copiado/.test(p.$('toast').textContent));
+    assert.equal(copiados[0], 'C:\\ChatSum\\call_log.db');
+    await esperar(() => /Caminho copiado \(C:\\ChatSum\\call_log\.db\)/.test(p.$('toast').textContent));
   });
 
   await teste('histórico do MicroSIP: sem acesso à área de transferência o seletor abre do mesmo jeito', async () => {
