@@ -31,8 +31,9 @@ REGRAS
 * Preserve apenas o fato de que houve acesso remoto, sem expor qualquer identificador ou endereço.
 
 **LINKS DE ARTIGOS (EXCEÇÃO À REGRA DE LINKS)**
-* Links de artigos da base de conhecimento (endereços que contêm `/kb/` no domínio `atendimento.linearsistemas.com.br`) enviados ou recomendados no chat DEVEM ser incluídos quando forem relevantes ao problema ou à solução, preferencialmente na seção **SOLUÇÃO FINAL:**.
-* Escreva o link completo até o fim do caminho do artigo e REMOVA tudo a partir do "?" (parâmetros como ticketId e q).
+* Links de artigos da base de conhecimento (endereços que contêm `/kb/`, nos domínios `atendimento.linearsistemas.com.br` ou `linearsistemas.movidesk.com`) enviados ou recomendados no chat DEVEM ser incluídos quando forem relevantes ao problema ou à solução, preferencialmente na seção **SOLUÇÃO FINAL:**.
+* COPIE o link EXATAMENTE como foi escrito no chat (mesmo domínio, mesmos números e mesmo texto do caminho), até o fim do caminho do artigo, e REMOVA tudo a partir do "?" (parâmetros como ticketId e q).
+* NUNCA invente, complete ou adapte um link, e nunca use um link que não esteja no chat. Se o técnico não enviou nenhum link de artigo, NÃO escreva nenhum link.
 * Esta exceção vale SOMENTE para artigos da base de conhecimento. Links de acesso remoto (ex: desk.linearsistemas.com/Viewer, TeamViewer, AnyDesk), sessões, IDs e qualquer outro endereço continuam PROIBIDOS.
 * Mensagens automáticas do sistema (ex: "Artigos mais acessados") NÃO são recomendações de técnico: não inclua esses links.
 

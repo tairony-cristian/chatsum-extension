@@ -82,6 +82,10 @@ Se a extração automática pegou dados incorretos, clique diretamente no campo 
 
 Os resumos de **ligações** aparecem como **📞 Ligação (telefone)**, com a data e a hora da ligação, e o campo do ticket vazio: clique nele para informar o número.
 
+### Links de artigos nos resumos de chat
+
+Links de artigos da base de conhecimento (`/kb/` em `atendimento.linearsistemas.com.br` ou `linearsistemas.movidesk.com`) que o técnico enviou no chat entram no resumo, sem os parâmetros depois do `?`. O servidor **confere todo link do resumo contra o chat**: se a IA escrever um link que não foi enviado no chat, ele é removido (melhor sem link do que com link errado).
+
 ### Copiar resumo do histórico
 
 Clique em **"📋 Copiar Resumo"** para copiar o conteúdo do item que está sendo visualizado.

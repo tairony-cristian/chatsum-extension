@@ -7,6 +7,7 @@ CHAT_BASE_REF=<ref> troca a referência (padrão: origin/main). Sem git disponí
 """
 
 import os
+import re
 import subprocess
 import types
 from pathlib import Path
@@ -123,12 +124,18 @@ def test_groq_e_openai_chat_enviam_o_mesmo_pedido(cliente_falso, provedor):
     assert r_atual == r_base == "RESUMO"
 
 
+def _sem_secao_de_links(texto: str) -> str:
+    """Tira a seção 'LINKS DE ARTIGOS' (a única que pode mudar de propósito) para comparar o resto."""
+    return re.sub(r"\*\*LINKS DE ARTIGOS.*?(?=\n\*\*[A-ZÀ-Ú])", "", texto, flags=re.DOTALL)
+
+
 def test_prompts_do_chat_nao_mudaram():
-    """default.txt e completo.txt são a única fonte dos prompts de chat: não podem ter mudado."""
+    """default.txt e completo.txt são a única fonte dos prompts de chat: fora da seção de links, não mudam."""
     for arquivo in ("server/prompts/default.txt", "server/prompts/templates/completo.txt"):
         base = _git_show(arquivo).replace("\r\n", "\n")
         atual_txt = (REPO / arquivo).read_text(encoding="utf-8").replace("\r\n", "\n")
-        assert atual_txt == base, f"{arquivo} mudou em relação a {REF}"
+        assert "LINKS DE ARTIGOS" in atual_txt, f"{arquivo} perdeu a seção de links"
+        assert _sem_secao_de_links(atual_txt) == _sem_secao_de_links(base), f"{arquivo} mudou em relação a {REF}"
 
 
 def test_sanitizador_do_chat_nao_foi_enfraquecido():

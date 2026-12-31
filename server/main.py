@@ -41,6 +41,7 @@ from services.audio_service import (
     mime_da_extensao,
 )
 from prompts.prompt_manager import PromptManager
+from services.links import remover_links_que_nao_estao_no_chat
 
 def filtrar_por_tecnico(texto: str, ultimo_tecnico: str, todos_tecnicos: list[str]) -> str:
     """Remove deterministicamente blocos de mensagem de técnicos que não sejam o último."""
@@ -257,6 +258,12 @@ async def gerar_resumo(request: ResumoRequest):
             )
             if not resumo:
                 raise HTTPException(status_code=500, detail="IA retornou resumo vazio")
+
+            # Link que ninguém enviou no chat (inventado ou copiado de exemplo) é removido
+            try:
+                resumo = remover_links_que_nao_estao_no_chat(resumo, request.texto)
+            except Exception as e:  # nunca deixa essa conferência derrubar o resumo
+                logger.error(f"Falha ao conferir links do resumo: {e}")
 
         except DailyQuotaExceededError:
             logger.warning(f"❌ Quota DIÁRIA excedida ({ia_provider})")
