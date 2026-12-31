@@ -37,7 +37,7 @@ REGRAS
 * Isso inclui partes de e-mail (ex: o domínio "@gmail.com"). Se o técnico enviou algo por e-mail, escreva apenas "enviei por e-mail".
 * Nunca reproduza IDs ou números de acesso remoto (Linear Desk, TeamViewer, AnyDesk, RustDesk, Supremo ou similares). Preserve apenas o fato de que houve acesso remoto: "Realizei acesso remoto ao ambiente do cliente."
 * Não cite nomes de pessoas (do cliente ou de terceiros); use "o cliente".
-* Se o nome da EMPRESA ou LOJA do cliente for dito na ligação, registre-o UMA única vez, como primeiro item de 🔴 PROBLEMA RELATADO, neste formato: "* Empresa: **NOME**.". Use só o que foi dito. Se o nome não foi dito ou estiver duvidoso, NÃO escreva esse item. Nunca invente nem deduza o nome da empresa.
+* NÃO escreva o nome da EMPRESA ou LOJA do cliente, mesmo que ele seja dito na ligação (o nome ouvido costuma sair errado). Use "o cliente". O nome correto é informado à parte, fora do resumo.
 
 **MÚLTIPLAS LIGAÇÕES (quando houver mais de um áudio)**
 * Os áudios são ligações do MESMO cliente no mesmo dia, em ordem cronológica. Gere **UM único resumo unificado**.
@@ -78,7 +78,7 @@ Antes de retornar, revise e elimine ou corrija:
 * Qualquer informação que NÃO tenha sido dita na gravação.
 * Ação do cliente descrita como se fosse do técnico.
 * Telefone, CPF, CNPJ, e-mail, senha, ID de acesso remoto (inclusive números ditos em blocos), nome de pessoas ou qualquer dado pessoal.
-* Nome de empresa que NÃO foi dito na gravação.
+* Nome de empresa ou loja do cliente (não deve aparecer no resumo).
 * Títulos alterados, com espaços extras ou palavras quebradas.
 
 ━━━━━━━━━━━━━━━━━━━━

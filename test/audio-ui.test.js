@@ -827,6 +827,10 @@ function raizCom(nomes, comMove = false) {
     assert.deepEqual(raiz.nomes(), [`[RESUMIDO] ${g.nome}`]);
     const txt = dia.files.get(`${base} - Empresa Ficticia 10.txt`).data.toString('utf8');
     assert.match(txt, /\| Empresa: Empresa Ficticia 10 \| Telefone: \(31\) 90000-0010/);
+    // A empresa do MicroSIP entra no resumo, logo abaixo do título do problema (inclusive no .txt e no histórico)
+    assert.match(txt, /PROBLEMA RELATADO:\n\* Empresa: \*\*Empresa Ficticia 10\*\*\.\n\* \*\*PDV\*\* com erro\./);
+    assert.match(p.dados.historicoResumos[0].resumoOriginal, /PROBLEMA RELATADO:\n\* Empresa: \*\*Empresa Ficticia 10\*\*\./);
+    assert.match(p.w.document.querySelector('.resultado .corpo').textContent, /Empresa: Empresa Ficticia 10\./);
     assert.match(p.w.document.querySelector('.resultado .titulo').textContent, /Empresa Ficticia 10/);
     assert.equal(p.dados.historicoResumos[0].razaoSocial, '📞 Empresa Ficticia 10 · (31) 90000-0010');
   });
@@ -838,6 +842,7 @@ function raizCom(nomes, comMove = false) {
     const post = p.servidor.posts[0];
     assert.deepEqual(post.arquivos.map((a) => a.nome), ['audio.mp3']);
     assert.ok(!/Empresa/i.test(JSON.stringify(post)), 'a empresa vazou no pedido ao servidor');
+    assert.ok(!/Empresa/i.test(post.promptCustom || ''), 'a empresa vazou no prompt');
   });
 
   await teste('empresa: sem empresa o resumo é salvo e registrado como sempre foi', async () => {
@@ -848,6 +853,9 @@ function raizCom(nomes, comMove = false) {
     const dia = raiz.dirs.get(g.iso);
     assert.deepEqual(dia.nomes(), [g.nome, g.nome.replace('.mp3', '.txt')].sort());
     assert.equal(p.dados.historicoResumos[0].razaoSocial, '📞 Ligação (31) 90000-0011');
+    // Sem empresa identificada, nenhuma linha "Empresa:" é acrescentada ao resumo
+    assert.doesNotMatch(p.dados.historicoResumos[0].resumoOriginal, /Empresa:/);
+    assert.doesNotMatch(dia.files.get(g.nome.replace('.mp3', '.txt')).data.toString('utf8').split('\n').slice(1).join('\n'), /\* Empresa:/);
   });
 
   await teste('empresa: nome fica guardado e continua valendo quando o histórico some', async () => {

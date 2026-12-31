@@ -440,15 +440,14 @@ def test_3_5_flash_usa_thinking_minimal():
 # Empresa do cliente: só o que foi dito na ligação
 # ─────────────────────────────────────────────
 
-def test_prompt_do_audio_pede_a_empresa_so_quando_dita(gemini_ok):
+def test_prompt_do_audio_nao_deixa_a_ia_escrever_a_empresa(gemini_ok):
+    """O nome ouvido sai errado: a empresa vem do histórico do MicroSIP e é inserida pela extensão."""
     r = client.get("/resumidor/prompt-audio")
     assert r.status_code == 200
     prompt = r.json()["prompt"]
-    assert "Empresa: **NOME**" in prompt
-    assert "Nunca invente nem deduza o nome da empresa" in prompt
-    # nomes de pessoas continuam proibidos
+    assert "NÃO escreva o nome da EMPRESA ou LOJA do cliente" in prompt
+    assert "Empresa: **NOME**" not in prompt
     assert "Não cite nomes de pessoas" in prompt
-    # a regra antiga (empresas só se essenciais) não existe mais
     assert "só se forem essenciais" not in prompt
 
 

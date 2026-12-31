@@ -177,6 +177,22 @@
     return `${semExtensao(primeiro.base)}${sufixo}${empresa ? ` - ${empresa}` : ''}.txt`;
   }
 
+  /**
+   * Põe "* Empresa: **NOME**." logo abaixo do título 🔴 PROBLEMA RELATADO.
+   * A empresa vem do histórico do MicroSIP e é inserida aqui, na extensão, depois que a IA respondeu:
+   * a IA nunca recebe o nome (ela entende o nome errado). Sem empresa, o resumo fica como veio.
+   */
+  function inserirEmpresaNoResumo(resumo, empresa) {
+    const nome = String(empresa || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    if (!nome || !resumo) return resumo;
+    if (/^\s*\*\s*Empresa:/im.test(resumo)) return resumo;
+    const linha = `* Empresa: **${nome}**.`;
+    const m = /^.*PROBLEMA RELATADO.*$/m.exec(resumo);
+    if (!m) return `${linha}\n${resumo}`;
+    const fim = m.index + m[0].length;
+    return `${resumo.slice(0, fim)}\n${linha}${resumo.slice(fim)}`;
+  }
+
   function montarTxt(grupo, resumo, modelo) {
     const cab = [];
     for (const i of grupo.itens) {
@@ -446,6 +462,7 @@
     nomeSeguroArquivo,
     comEmpresaNoNome,
     nomeCopia,
+    inserirEmpresaNoResumo,
     agruparItens,
     filtrarPorPeriodo,
     nomeTxt,

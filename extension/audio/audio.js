@@ -666,7 +666,8 @@
     definirSituacao(g.id, 'ativo', 'Salvando…');
     const resultado = {
       grupo: g,
-      resumo: job.resumo,
+      // A empresa do MicroSIP entra aqui, depois da IA (a IA nunca recebe nem escreve o nome)
+      resumo: AC.inserirEmpresaNoResumo(job.resumo, g.empresa),
       modelo: job.modeloUsado,
       modeloSolicitado: job.modeloSolicitado,
       opcoes: {

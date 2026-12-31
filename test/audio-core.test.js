@@ -306,6 +306,26 @@ const OPC = { copiar: true, apagarOriginal: false, confirmouApagarSemCopia: fals
     assert.deepEqual(por, { [A1]: true, [A2]: false });
   });
 
+  await teste('inserirEmpresaNoResumo: põe a empresa logo abaixo do título do problema', () => {
+    const r = '🔴 PROBLEMA RELATADO:\n* PDV com erro.\n🟡 ANÁLISE TÉCNICA:\n* ok';
+    assert.equal(AC.inserirEmpresaNoResumo(r, 'MERCADO EXEMPLO LTDA'), '🔴 PROBLEMA RELATADO:\n* Empresa: **MERCADO EXEMPLO LTDA**.\n* PDV com erro.\n🟡 ANÁLISE TÉCNICA:\n* ok');
+    const negrito = '🔴 **PROBLEMA RELATADO:**\n* PDV com erro.';
+    assert.equal(AC.inserirEmpresaNoResumo(negrito, 'LOJA X'), '🔴 **PROBLEMA RELATADO:**\n* Empresa: **LOJA X**.\n* PDV com erro.');
+  });
+
+  await teste('inserirEmpresaNoResumo: sem empresa o resumo não muda', () => {
+    const r = '🔴 PROBLEMA RELATADO:\n* PDV com erro.';
+    for (const vazio of ['', '   ', null, undefined]) assert.equal(AC.inserirEmpresaNoResumo(r, vazio), r);
+    assert.equal(AC.inserirEmpresaNoResumo('', 'LOJA X'), '');
+  });
+
+  await teste('inserirEmpresaNoResumo: não duplica, limpa asteriscos e funciona sem o título', () => {
+    const ja = '🔴 PROBLEMA RELATADO:\n* Empresa: **LOJA X**.\n* PDV com erro.';
+    assert.equal(AC.inserirEmpresaNoResumo(ja, 'LOJA X'), ja);
+    assert.equal(AC.inserirEmpresaNoResumo('🔴 PROBLEMA RELATADO:\n* a', '**LOJA** *Y*'), '🔴 PROBLEMA RELATADO:\n* Empresa: **LOJA Y**.\n* a');
+    assert.equal(AC.inserirEmpresaNoResumo('texto sem titulo', 'LOJA X'), '* Empresa: **LOJA X**.\ntexto sem titulo');
+  });
+
   await teste('histórico: com empresa o título é "📞 EMPRESA · (telefone)"; sem empresa, como sempre', () => {
     const g = AC.agruparItens(comEmpresa([A1], 'MERCADO EXEMPLO LTDA'), true)[0];
     assert.equal(AC.montarItemHistorico(g, 'x', null).razaoSocial, '📞 MERCADO EXEMPLO LTDA · (31) 90000-0001');

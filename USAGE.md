@@ -168,7 +168,7 @@ O nome do arquivo gravado só traz o telefone (`AAAAMMDD-HHMMSS-TELEFONE-incomin
 | Onde | Resultado |
 |---|---|
 | Lista de áudios | Empresa em destaque, com o telefone logo abaixo |
-| Cartão do resumo e `.txt` | A empresa aparece no título e no cabeçalho do `.txt` |
+| Cartão do resumo e `.txt` | A empresa aparece no título, no cabeçalho do `.txt` e como `* Empresa: **NOME**.` no começo do resumo |
 | Aba 📜 Histórico | O título passa de `📞 Ligação (telefone)` para `📞 EMPRESA · (telefone)` |
 | Cópia do áudio e `.txt` na pasta do dia | `AAAAMMDD-HHMMSS-TELEFONE-incoming-SeuNome - EMPRESA.mp3` (caracteres que o Windows não aceita viram espaço; limite de 60 caracteres) |
 | Original na pasta de gravações | **Não é renomeado** além do `[RESUMIDO]` no início |
@@ -183,7 +183,7 @@ O nome do arquivo gravado só traz o telefone (`AAAAMMDD-HHMMSS-TELEFONE-incomin
 
 **Privacidade:** a empresa fica só neste computador (tela, `.txt`, nome dos arquivos e Histórico do popup). Não é enviada ao servidor nem à IA. Se você compartilhar o `.txt` ou a cópia do áudio, o nome da empresa vai junto no nome do arquivo.
 
-**Empresa dita na ligação:** o prompt padrão do áudio também registra a empresa como primeiro item de **🔴 PROBLEMA RELATADO** (`* Empresa: **NOME**.`), mas **só quando o cliente a diz na ligação**. Se não foi dita, o item não aparece. Nomes de pessoas continuam fora do resumo. Quem usa prompt personalizado do áudio precisa incluir essa regra se quiser o mesmo comportamento.
+**A IA não escreve a empresa:** o nome dito na ligação costuma ser entendido errado, então o prompt do áudio manda a IA usar "o cliente". O nome correto vem só do histórico do MicroSIP: quando a empresa é identificada, a extensão acrescenta `* Empresa: **NOME**.` logo abaixo de **🔴 PROBLEMA RELATADO** (no resumo da tela, no `.txt`, no Histórico e ao copiar). **Quando não há empresa no histórico (ligações feitas, sem registro ou histórico não configurado), nenhuma linha de empresa é acrescentada.** A IA não recebe o nome da empresa.
 
 ### Mesmo cliente no mesmo dia
 
